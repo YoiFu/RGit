@@ -1,0 +1,95 @@
+name: Release
+
+# Push a tag vX.Y.Z (matching the version in package.json, Cargo.toml and tauri.conf.json).
+# Builds Windows and macOS, signs the update packages and creates a DRAFT GitHub Release with
+# latest.json. Publish the draft on GitHub to make the update available to installed apps.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: --bundles nsis,msi
+          - os: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+            rust_targets: aarch64-apple-darwin x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches app version
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          for v in "$(node -p "require('./package.json').version")" \
+                   "$(node -p "require('./src-tauri/tauri.conf.json').version")" \
+                   "$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)"; do
+            if [ "$v" != "$tag" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match version $v. Bump package.json, Cargo.toml and tauri.conf.json."
+              exit 1
+            fi
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Rust toolchain
+        shell: bash
+        run: |
+          rustup show
+          if [ -n "${{ matrix.rust_targets }}" ]; then rustup target add ${{ matrix.rust_targets }}; fi
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: RGit ${{ github.ref_name }}
+          releaseBody: See the changes below.
+          releaseDraft: true
+          includeUpdaterJson: true
+          # The Windows updater runs the NSIS installer (see src-tauri/src/update.rs).
+          updaterJsonPreferNsis: true
+          args: --config src-tauri/tauri.release.conf.json ${{ matrix.args }}
+
+  # RGit shows the download size from an extra `size` field in latest.json, keyed like
+  # `platforms`. tauri-action does not write it, so add it from the uploaded asset sizes.
+  add-size:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Add size to latest.json
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p latest.json -O latest.json
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets \
+            --jq '[.assets[] | {key: .name, value: .size}] | from_entries' > sizes.json
+          jq --slurpfile s sizes.json '
+            .size = (.platforms
+              | with_entries(.value = $s[0][.value.url | split("/") | last])
+              | with_entries(select(.value != null)))
+          ' latest.json > latest.new.json
+          cat latest.new.json
+          mv latest.new.json latest.json
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" latest.json --clobber

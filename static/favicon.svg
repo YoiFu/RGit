@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">GitHub Developer Tool</title>
+  <desc id="desc">Faceted violet and midnight hexagon with a pale GitHub mark centered on a dark inset.</desc>
+  <defs>
+    <linearGradient id="shell" x1="48" y1="24" x2="210" y2="230" gradientUnits="userSpaceOnUse"><stop stop-color="#DDD1FF"/><stop offset=".3" stop-color="#AC87EE"/><stop offset=".64" stop-color="#7148AE"/><stop offset="1" stop-color="#302442"/></linearGradient>
+    <linearGradient id="top" x1="69" y1="33" x2="211" y2="91" gradientUnits="userSpaceOnUse"><stop stop-color="#EEE4FF"/><stop offset=".45" stop-color="#C5A4FC"/><stop offset="1" stop-color="#8B5CC7"/></linearGradient>
+    <linearGradient id="right" x1="210" y1="66" x2="192" y2="205" gradientUnits="userSpaceOnUse"><stop stop-color="#A275DD"/><stop offset=".48" stop-color="#7149A6"/><stop offset="1" stop-color="#46305F"/></linearGradient>
+    <linearGradient id="bottom" x1="57" y1="181" x2="180" y2="237" gradientUnits="userSpaceOnUse"><stop stop-color="#9268CA"/><stop offset=".55" stop-color="#624389"/><stop offset="1" stop-color="#342840"/></linearGradient>
+    <linearGradient id="left" x1="35" y1="60" x2="69" y2="204" gradientUnits="userSpaceOnUse"><stop stop-color="#D2B6F7"/><stop offset=".5" stop-color="#A582D4"/><stop offset="1" stop-color="#705495"/></linearGradient>
+    <linearGradient id="core" x1="84" y1="61" x2="176" y2="202" gradientUnits="userSpaceOnUse"><stop stop-color="#2D2739"/><stop offset="1" stop-color="#110E18"/></linearGradient>
+    <linearGradient id="tool" x1="101" y1="74" x2="161" y2="177" gradientUnits="userSpaceOnUse"><stop stop-color="#FCFAFF"/><stop offset="1" stop-color="#E4D8F8"/></linearGradient>
+    <linearGradient id="edge" x1="55" y1="32" x2="205" y2="229" gradientUnits="userSpaceOnUse"><stop stop-color="white" stop-opacity=".8"/><stop offset=".5" stop-color="white" stop-opacity=".06"/><stop offset="1" stop-color="white" stop-opacity=".34"/></linearGradient>
+    <linearGradient id="mark" x1="6" y1="0" x2="18" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#FCFAFF"/><stop offset="1" stop-color="#E4D8F8"/></linearGradient>
+  </defs>
+  <!-- Rounded, faceted hexagonal shell -->
+  <path d="M140 13 224 61Q238 69 238 85V173Q238 189 224 197L140 245Q128 252 116 245L32 197Q18 189 18 173V85Q18 69 32 61L116 13Q128 6 140 13Z" fill="url(#shell)"/>
+  <path d="M116 13Q128 6 140 13L224 61Q238 69 238 85V112L177 76 77 42Z" fill="url(#top)"/>
+  <path d="M224 61Q238 69 238 85V173Q238 189 224 197L180 222 180 151 177 76Z" fill="url(#right)"/>
+  <path d="m238 144-58 35-63 36-61-35 0 31 60 34Q128 252 140 245L224 197Q238 189 238 173Z" fill="url(#bottom)"/>
+  <path d="M77 35 32 61Q18 69 18 85V173Q18 189 32 197L64 215 59 144 79 91 117 69Z" fill="url(#left)"/>
+  <!-- Beveled inner well -->
+  <path d="m139 54 53 30q12 7 12 21v58q0 14-12 21l-53 30q-11 6-22 0l-53-30q-12-7-12-21v-58q0-14 12-21l53-30q11-6 22 0Z" fill="#20212A" fill-opacity=".25"/>
+  <path d="m139 49 53 30q12 7 12 21v58q0 14-12 21l-53 30q-11 6-22 0l-53-30q-12-7-12-21v-58q0-14 12-21l53-30q11-6 22 0Z" fill="url(#core)"/>
+  <path d="m64 80 53-30q11-6 22 0l53 30" stroke="white" stroke-opacity=".19" stroke-width="2"/>
+  <!-- GitHub mark -->
+  <g transform="translate(72 74) scale(4.6666667)" fill="url(#mark)">
+    <path d="M12 .297C5.37.297 0 5.67 0 12.297c0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.043-1.61-4.043-1.61-.546-1.387-1.333-1.756-1.333-1.756-1.09-.745.083-.729.083-.729 1.205.084 1.84 1.237 1.84 1.237 1.07 1.834 2.807 1.304 3.492.997.108-.775.418-1.305.762-1.605-2.665-.3-5.467-1.334-5.467-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23a11.52 11.52 0 0 1 3-.404c1.02.005 2.045.138 3 .404 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12Z"/>
+  </g>
+  <!-- Surface highlights -->
+  <path d="M25 104V85q0-12 11-18l84-48q8-5 16-1l41 23" stroke="white" stroke-opacity=".48" stroke-width="3" stroke-linecap="round"/>
+  <path d="m64 215-5-36M181 221l43-25q13-8 13-22" stroke="white" stroke-opacity=".24" stroke-width="2"/>
+  <path d="M140 13 224 61Q238 69 238 85V173Q238 189 224 197L140 245Q128 252 116 245L32 197Q18 189 18 173V85Q18 69 32 61L116 13Q128 6 140 13Z" stroke="url(#edge)" stroke-width="2"/>
+</svg>

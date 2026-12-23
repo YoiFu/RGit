@@ -1,0 +1,260 @@
+import { invoke } from '@tauri-apps/api/core';
+
+export type FileKind = 'added' | 'modified' | 'deleted' | 'renamed' | 'untracked' | 'conflicted';
+
+export interface TerminalInfo {
+  id: string;
+  name: string;
+}
+
+export interface RepoInfo {
+  path: string;
+  name: string;
+  /** Main worktree path when this is a linked worktree. */
+  mainPath?: string;
+}
+
+export interface WorktreeInfo {
+  path: string;
+  name: string;
+  main: boolean;
+  current: boolean;
+  head: string | null;
+  branch: string | null;
+  detached: boolean;
+  locked: string | null;
+  prunable: boolean;
+  missing: boolean;
+  changes: number | null;
+  ahead: number;
+  behind: number;
+}
+
+export type WorktreeMode = 'branch' | 'remote' | 'new' | 'detach';
+
+export interface PatchFile {
+  path: string;
+  oldPath: string | null;
+  kind: 'added' | 'deleted' | 'modified' | 'renamed';
+  additions: number | null;
+  deletions: number | null;
+  result: 'ok' | 'applied' | 'merge' | 'conflict' | 'fail';
+  message: string | null;
+}
+
+export interface PatchCheck {
+  files: PatchFile[];
+  clean: boolean;
+  applied: boolean;
+  threeWay: boolean;
+  conflicts: number;
+  strip: number;
+  /** CRLF line endings in the patch were converted to LF. */
+  lf: boolean;
+  commits: { subject: string; author: string }[];
+  warnings: string[];
+}
+
+export type PatchApplyMode = 'apply' | 'stage' | '3way' | 'reverse' | 'am';
+
+export interface FileChange {
+  path: string;
+  oldPath: string | null;
+  kind: FileKind;
+}
+
+export interface RepoStatus {
+  branch: string | null;
+  detached: boolean;
+  unborn: boolean;
+  headId: string | null;
+  upstream: string | null;
+  ahead: number;
+  behind: number;
+  hasRemote: boolean;
+  state: 'clean' | 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'other';
+  stashCount: number;
+  files: FileChange[];
+  staged: FileChange[];
+  unstaged: FileChange[];
+}
+
+export interface DiffLine {
+  kind: 'add' | 'del' | 'ctx' | 'eof';
+  old: number | null;
+  new: number | null;
+  text: string;
+}
+
+export interface DiffHunk {
+  header: string;
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  lines: DiffLine[];
+}
+
+export interface FileDiff {
+  path: string;
+  oldPath: string | null;
+  binary: boolean;
+  image: boolean;
+  oldImage: string | null;
+  newImage: string | null;
+  truncated: boolean;
+  hunks: DiffHunk[];
+}
+
+export interface CommitInfo {
+  id: string;
+  shortId: string;
+  parents: string[];
+  author: string;
+  email: string;
+  time: number;
+  summary: string;
+  body: string;
+  refs: string[];
+}
+
+export interface LogQuery {
+  scope?: 'head' | 'all';
+  refs?: string[];
+  text?: string;
+  author?: string;
+  path?: string;
+  since?: string;
+  until?: string;
+  skip?: number;
+  limit?: number;
+}
+
+export interface BranchInfo {
+  name: string;
+  remote: boolean;
+  current: boolean;
+  upstream: string | null;
+  target: string | null;
+  time: number;
+}
+
+export interface TagInfo {
+  name: string;
+  target: string | null;
+}
+
+export interface RemoteInfo {
+  name: string;
+  url: string | null;
+}
+
+export interface StashInfo {
+  index: number;
+  name: string;
+  message: string;
+  time: number;
+}
+
+export interface Progress {
+  op: string;
+  path: string;
+  line: string;
+}
+
+export interface BlameCommit {
+  id: string;
+  author: string;
+  email: string;
+  time: number;
+  summary: string;
+  previous: string | null;
+  previousPath: string | null;
+  path: string;
+  uncommitted: boolean;
+}
+
+export interface BlameLine {
+  commit: number;
+  origLine: number;
+  path: number;
+  text: string;
+}
+
+export interface BlameResult {
+  commits: BlameCommit[];
+  paths: string[];
+  lines: BlameLine[];
+}
+
+type FileRef = Pick<FileChange, 'path' | 'oldPath' | 'kind'>;
+
+export const api = {
+  configLoad: () => invoke<unknown>('config_load'),
+  configSave: (value: unknown) => invoke<void>('config_save', { value }),
+  backgroundSet: (src: string) => invoke<string>('background_set', { src }),
+  backgroundLoad: (name: string) => invoke<string | null>('background_load', { name }),
+  backgroundClear: () => invoke<void>('background_clear'),
+  gitVersion: () => invoke<string>('git_version'),
+  repoOpen: (path: string) => invoke<RepoInfo>('repo_open', { path }),
+  repoInit: (path: string) => invoke<RepoInfo>('repo_init', { path }),
+  repoClone: (url: string, path: string) => invoke<RepoInfo>('repo_clone', { url, path }),
+  status: (path: string) => invoke<RepoStatus>('repo_status', { path }),
+  workingDiff: (path: string, file: string, oldPath: string | null, ignoreWs: boolean, staged: boolean) =>
+    invoke<FileDiff>('working_diff', { path, file, oldPath, ignoreWs, staged }),
+  commitFiles: (path: string, id: string) => invoke<FileChange[]>('commit_files', { path, id }),
+  commitFileDiff: (path: string, id: string, file: string, oldPath: string | null, ignoreWs: boolean) =>
+    invoke<FileDiff>('commit_file_diff', { path, id, file, oldPath, ignoreWs }),
+  log: (path: string, query: LogQuery) => invoke<CommitInfo[]>('log', { path, query }),
+  commit: (path: string, message: string, amend: boolean) => invoke<void>('commit', { path, message, amend }),
+  stageLines: (path: string, file: string, staged: boolean, selDel: number[], selAdd: number[]) =>
+    invoke<void>('stage_lines', { path, file, staged, selDel, selAdd }),
+  unstagePaths: (path: string, paths: string[]) => invoke<void>('unstage_paths', { path, paths }),
+  discardWorktree: (path: string, files: FileRef[]) => invoke<void>('discard_worktree', { path, files }),
+  discard: (path: string, files: FileRef[]) => invoke<void>('discard', { path, files }),
+  undoCommit: (path: string) => invoke<string>('undo_commit', { path }),
+  reset: (path: string, target: string, mode: 'soft' | 'mixed' | 'hard') =>
+    invoke<void>('reset', { path, target, mode }),
+  stagePaths: (path: string, paths: string[]) => invoke<void>('stage_paths', { path, paths }),
+  gitignoreAdd: (path: string, pattern: string) => invoke<void>('gitignore_add', { path, pattern }),
+  fetch: (path: string) => invoke<void>('fetch', { path }),
+  pull: (path: string) => invoke<void>('pull', { path }),
+  push: (path: string) => invoke<void>('push', { path }),
+  branches: (path: string) => invoke<BranchInfo[]>('branches', { path }),
+  checkout: (path: string, name: string, remote: boolean) => invoke<void>('checkout', { path, name, remote }),
+  branchCreate: (path: string, name: string, start: string | null, checkout: boolean) =>
+    invoke<void>('branch_create', { path, name, start, checkout }),
+  branchRename: (path: string, old: string, newName: string) =>
+    invoke<void>('branch_rename', { path, old, new: newName }),
+  branchDelete: (path: string, name: string, remote: boolean, force: boolean) =>
+    invoke<void>('branch_delete', { path, name, remote, force }),
+  tags: (path: string) => invoke<TagInfo[]>('tags', { path }),
+  tagCreate: (path: string, name: string, target: string | null) => invoke<void>('tag_create', { path, name, target }),
+  tagDelete: (path: string, name: string) => invoke<void>('tag_delete', { path, name }),
+  tagPush: (path: string, remote: string, name: string) => invoke<void>('tag_push', { path, remote, name }),
+  remotes: (path: string) => invoke<RemoteInfo[]>('remotes', { path }),
+  remoteOp: (path: string, op: 'add' | 'set-url' | 'rename' | 'remove', name: string, value: string | null) =>
+    invoke<void>('remote_op', { path, op, name, value }),
+  stashList: (path: string) => invoke<StashInfo[]>('stash_list', { path }),
+  stashOp: (path: string, op: 'push' | 'apply' | 'pop' | 'drop', index: number, message: string | null) =>
+    invoke<void>('stash_op', { path, op, index, message }),
+  conflictOp: (path: string, op: 'abort' | 'continue') => invoke<void>('conflict_op', { path, op }),
+  blame: (path: string, file: string, rev: string | null, detectMoves: boolean) =>
+    invoke<BlameResult>('blame', { path, file, rev, detectMoves }),
+  worktreeList: (path: string, changes: boolean) => invoke<WorktreeInfo[]>('worktree_list', { path, changes }),
+  worktreeAdd: (path: string, dir: string, mode: WorktreeMode, target: string, newBranch: string | null) =>
+    invoke<RepoInfo>('worktree_add', { path, dir, mode, target, newBranch }),
+  worktreeRemove: (path: string, dir: string, force: boolean) => invoke<void>('worktree_remove', { path, dir, force }),
+  worktreePrune: (path: string) => invoke<void>('worktree_prune', { path }),
+  worktreeLock: (path: string, dir: string, lock: boolean, reason: string | null) =>
+    invoke<void>('worktree_lock', { path, dir, lock, reason }),
+  fileLines: (path: string, file: string, source: string) => invoke<string[]>('file_lines', { path, file, source }),
+  patchCheck: (path: string, files: string[], stage: boolean, ignoreWs: boolean) =>
+    invoke<PatchCheck>('patch_check', { path, files, stage, ignoreWs }),
+  patchApply: (path: string, files: string[], mode: PatchApplyMode, strip: number, lf: boolean, ignoreWs: boolean) =>
+    invoke<boolean>('patch_apply', { path, files, mode, strip, lf, ignoreWs }),
+  openEditor: (editor: string, target: string) => invoke<void>('open_editor', { editor, target }),
+  terminals: () => invoke<TerminalInfo[]>('terminals'),
+  openTerminal: (path: string, kind: string, command: string) => invoke<void>('open_terminal', { path, kind, command }),
+  reveal: (target: string) => invoke<void>('reveal', { target }),
+};
