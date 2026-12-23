@@ -74,6 +74,8 @@ jobs:
   # `platforms`. tauri-action does not write it, so add it from the uploaded asset sizes.
   add-size:
     needs: build
+    # Also when one platform failed (e.g. no macOS runner was available), so the others get sizes.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
