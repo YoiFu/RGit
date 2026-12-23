@@ -131,25 +131,42 @@
   <div class="spacer"></div>
 
   <div class="tools">
-    <button class="icon-btn" title={t('common.openEditor')} aria-label={t('common.openEditor')} disabled={!app.repo} onclick={() => app.openInEditor()}><Icon name="code" /></button>
     <button
       class="icon-btn"
-      title={t('toolbar.terminalTitle', { name: terminalName })}
+      data-tip={t('common.openEditor')}
+      data-kbd="Ctrl+Shift+A"
+      data-tip-align="end"
+      aria-label={t('common.openEditor')}
+      disabled={!app.repo}
+      onclick={() => app.openInEditor()}><Icon name="code" /></button>
+    <button
+      class="icon-btn"
+      data-tip={t('toolbar.terminalTitle', { name: terminalName })}
+      data-kbd="Ctrl+`"
+      data-tip-align="end"
       aria-label={t('common.openTerminal')}
       disabled={!app.repo}
       onclick={() => app.openTerminal()}
       oncontextmenu={terminalMenu}><Icon name="terminal" /></button>
-    <button class="icon-btn" title={revealLabel} aria-label={revealLabel} disabled={!app.repo} onclick={() => app.reveal()}><Icon name="folder" /></button>
+    <button
+      class="icon-btn"
+      data-tip={revealLabel}
+      data-kbd="Ctrl+Shift+F"
+      data-tip-align="end"
+      aria-label={revealLabel}
+      disabled={!app.repo}
+      onclick={() => app.reveal()}><Icon name="folder" /></button>
     <span class="divider"></span>
-    <button class="icon-btn" title="Ctrl+K" onclick={() => (app.paletteOpen = true)} aria-label="Command palette"><Icon name="search" /></button>
-    <button class="icon-btn" title={t('common.refresh')} disabled={!app.repo} onclick={() => app.refreshAll()} aria-label="Refresh"><Icon name="refresh" /></button>
+    <button class="icon-btn" data-tip={t('toolbar.palette')} data-kbd="Ctrl+K" data-tip-align="end" onclick={() => (app.paletteOpen = true)} aria-label={t('toolbar.palette')}><Icon name="search" /></button>
+    <button class="icon-btn" data-tip={t('common.refresh')} data-kbd="F5" data-tip-align="end" disabled={!app.repo} onclick={() => app.refreshAll()} aria-label={t('common.refresh')}><Icon name="refresh" /></button>
     <div class="help">
       <button
         class="icon-btn"
         class:on={app.popover === 'help'}
         data-tour="help"
         data-popover-toggle
-        title={t('tour.guides')}
+        data-tip={t('tour.guides')}
+        data-tip-align="end"
         aria-label={t('tour.guides')}
         onclick={() => (app.popover = app.popover === 'help' ? null : 'help')}>
         <Icon name="help" />
@@ -160,7 +177,9 @@
     <button
       class="icon-btn"
       class:has-update={updater.hasUpdate}
-      title={updater.hasUpdate ? t('update.tooltip', { version: updater.info?.version ?? '' }) : t('settings.title')}
+      data-tip={updater.hasUpdate ? t('update.tooltip', { version: updater.info?.version ?? '' }) : t('settings.title')}
+      data-kbd={updater.hasUpdate ? undefined : 'Ctrl+,'}
+      data-tip-align="end"
       onclick={() => app.openSettings(updater.hasUpdate ? 'updates' : null)}
       aria-label="Settings"><Icon name="settings" /></button>
   </div>

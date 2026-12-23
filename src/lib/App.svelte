@@ -6,6 +6,7 @@
   import { api } from '$lib/api';
   import { applyTheme, findTheme } from '$lib/themes';
   import Toolbar from '$lib/components/Toolbar.svelte';
+  import TitleBar from '$lib/components/TitleBar.svelte';
   import ChangesList from '$lib/components/ChangesList.svelte';
   import ChangesMain from '$lib/components/ChangesMain.svelte';
   import HistorySidebar from '$lib/components/HistorySidebar.svelte';
@@ -50,6 +51,15 @@
     app.activeTheme = theme;
   });
 
+  // Native window parts (macOS title bar, menus, scrollbars) follow the theme's light/dark mode.
+  // With "follow system" the window keeps following the OS: forcing a mode would also change what
+  // prefers-color-scheme reports, and the app could no longer see the system switch.
+  $effect(() => {
+    getCurrentWindow()
+      .setTheme(app.config.followSystem ? null : theme.dark ? 'dark' : 'light')
+      .catch(() => {});
+  });
+
   $effect(() => {
     const snapshot = JSON.stringify(app.config);
     if (!app.ready || app.configLocked) return;
@@ -60,13 +70,19 @@
   let mainName = $derived(app.repo?.mainPath?.split(/[\\/]/).pop() ?? null);
   let showWtBar = $derived(!!app.repo?.mainPath && !app.config.worktreeBarHidden.includes(app.repo.path));
 
+  let windowTitle = $derived(
+    !app.repo ? 'RGit' : mainName ? `RGit — ${app.repo.name} (${t('wt.of', { main: mainName })})` : `RGit — ${app.repo.name}`,
+  );
   $effect(() => {
-    const title = !app.repo ? 'RGit' : mainName ? `RGit — ${app.repo.name} (${t('wt.of', { main: mainName })})` : `RGit — ${app.repo.name}`;
+    const title = windowTitle;
     document.title = title;
     getCurrentWindow()
       .setTitle(title)
       .catch(() => {});
   });
+
+  /** Windows draws its own themed title bar (native decorations are off in tauri.windows.conf.json). */
+  const customTitleBar = navigator.userAgent.includes('Windows');
 
   $effect(() => {
     void app.historyVersion;
@@ -174,6 +190,7 @@
 {/if}
 
 <div class="app">
+  {#if customTitleBar}<TitleBar title={windowTitle} />{/if}
   <Toolbar />
   {#if app.ready && !app.gitVersion}
     <div class="git-missing"><Icon name="alert" />{t('err.gitMissing')}</div>

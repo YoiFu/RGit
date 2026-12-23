@@ -10,6 +10,28 @@
 
   let { commit, compact = false }: { commit: CommitInfo; compact?: boolean } = $props();
 
+  /** Splits a commit message into text and http(s) links, so linked tickets are clickable. */
+  function linkify(text: string): { text: string; url?: string }[] {
+    const parts: { text: string; url?: string }[] = [];
+    const re = /https?:\/\/[^\s<>"'`]+/g;
+    let last = 0;
+    for (const m of text.matchAll(re)) {
+      // Trailing punctuation usually ends the sentence, not the URL.
+      const url = m[0].replace(/[.,;:!?)\]}]+$/, '');
+      const at = m.index ?? 0;
+      if (at > last) parts.push({ text: text.slice(last, at) });
+      parts.push({ text: url, url });
+      last = at + url.length;
+    }
+    if (last < text.length) parts.push({ text: text.slice(last) });
+    return parts;
+  }
+
+  function openLink(e: MouseEvent, url: string) {
+    e.preventDefault();
+    api.openUrl(url).catch((err) => app.error(err));
+  }
+
   const KIND_LETTER: Record<string, string> = { added: '+', modified: '•', deleted: '−', renamed: '→' };
 
   let files: FileChange[] = $state([]);
@@ -109,7 +131,12 @@
 <div class="detail" data-tour="commit-detail" class:compact>
   <div class="head">
     <div class="title">{commit.summary}</div>
-    {#if commit.body && !compact}<pre class="body">{commit.body}</pre>{/if}
+    {#if commit.body}
+      <pre class="body">{#each linkify(commit.body) as part}{#if part.url}<a
+            href={part.url}
+            title={part.url}
+            onclick={(e) => openLink(e, part.url!)}>{part.text}</a>{:else}{part.text}{/if}{/each}</pre>
+    {/if}
     <div class="row meta">
       <span class="avatar">{commit.author.slice(0, 1).toUpperCase()}</span>
       <span title={commit.email}><b>{commit.author}</b></span>
@@ -186,9 +213,19 @@
     font-family: var(--font);
     white-space: pre-wrap;
     color: var(--muted);
-    max-height: 120px;
+    max-height: min(240px, 30vh);
     overflow: auto;
     user-select: text;
+    overflow-wrap: anywhere;
+  }
+  .compact .body {
+    font-size: 12px;
+    max-height: min(160px, 22vh);
+  }
+  .body a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
   .meta {
     font-size: 12px;

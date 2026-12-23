@@ -85,7 +85,7 @@
           </button>
         {/if}
         {#if file.kind !== 'deleted'}
-          <button class="icon-btn" title={t('common.openEditor')} onclick={() => app.openInEditor(absPath(file.path))}><Icon name="code" /></button>
+          <button class="icon-btn" data-tip={t('common.openEditor')} data-tip-align="end" aria-label={t('common.openEditor')} onclick={() => app.openInEditor(absPath(file.path))}><Icon name="code" /></button>
         {/if}
       {/snippet}
     </DiffHeader>

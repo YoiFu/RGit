@@ -257,4 +257,5 @@ export const api = {
   terminals: () => invoke<TerminalInfo[]>('terminals'),
   openTerminal: (path: string, kind: string, command: string) => invoke<void>('open_terminal', { path, kind, command }),
   reveal: (target: string) => invoke<void>('reveal', { target }),
+  openUrl: (url: string) => invoke<void>('open_url', { url }),
 };

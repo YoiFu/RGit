@@ -200,6 +200,27 @@ fn open_custom_terminal(dir: &str, command: &str) -> Result<(), String> {
     }
 }
 
+/// Opens an http(s) link in the default browser (e.g. a ticket linked in a commit message).
+pub fn open_url(url: &str) -> Result<(), String> {
+    let lower = url.to_ascii_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://")) || url.chars().any(char::is_whitespace) {
+        return Err("Only http(s) links can be opened".into());
+    }
+    #[cfg(windows)]
+    let c = {
+        let mut c = Command::new("rundll32");
+        c.args(["url.dll,FileProtocolHandler", url]);
+        c
+    };
+    #[cfg(not(windows))]
+    let c = {
+        let mut c = Command::new("open");
+        c.arg(url);
+        c
+    };
+    spawn(c)
+}
+
 pub fn reveal(target: &str) -> Result<(), String> {
     let p = Path::new(target);
     #[cfg(windows)]

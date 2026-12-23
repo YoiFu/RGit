@@ -86,7 +86,7 @@
             <button class="btn sm" disabled={w.locked !== null} onclick={() => app.openPruneWorktrees(repo, true)}>Prune</button>
           {:else}
             {#if !w.current}<button class="btn sm" onclick={() => app.openWorktree(w.path)}>{t('wt.open')}</button>{/if}
-            <button class="icon-btn" title={isMac ? t('common.revealMac') : t('common.reveal')} onclick={() => app.reveal(w.path)}><Icon name="folder" size={14} /></button>
+            <button class="icon-btn" title={isMac ? t('common.revealMac') : t('common.reveal')} aria-label={isMac ? t('common.revealMac') : t('common.reveal')} onclick={() => app.reveal(w.path)}><Icon name="folder" size={14} /></button>
           {/if}
           <button class="icon-btn" aria-label="More" onclick={(e) => more(e, w)}><Icon name="more" size={14} /></button>
         </span>

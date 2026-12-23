@@ -390,6 +390,11 @@ async fn reveal(target: String) -> Result<(), String> {
     system::reveal(&target)
 }
 
+#[tauri::command]
+async fn open_url(url: String) -> Result<(), String> {
+    system::open_url(&url)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "macos")]
@@ -413,6 +418,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Updates::default())
         .invoke_handler(tauri::generate_handler![
+            open_url,
             config_load,
             config_save,
             background_set,

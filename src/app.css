@@ -376,3 +376,50 @@ kbd {
   background: var(--surface2);
   color: var(--muted);
 }
+
+/* ---------- Tooltips ----------
+   <button data-tip="Open in editor" data-kbd="Ctrl+Shift+A">. Pure CSS so it also shows on
+   disabled buttons (they get no mouse events in some webviews) and follows the theme.
+   data-tip-align="end" right-aligns the bubble for buttons near the right edge. */
+[data-tip] {
+  position: relative;
+}
+[data-tip]::before {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  z-index: 1000;
+  width: max-content;
+  max-width: 280px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface2);
+  color: var(--text);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.22);
+  font: 500 12px/1.4 var(--font, inherit);
+  text-align: left;
+  white-space: pre-line;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -3px);
+  transition: opacity 0.12s, transform 0.12s;
+  transition-delay: 0s;
+}
+[data-tip][data-kbd]::before {
+  content: attr(data-tip) '\A' attr(data-kbd);
+}
+[data-tip][data-tip-align='end']::before {
+  left: auto;
+  right: 0;
+  transform: translateY(-3px);
+}
+[data-tip]:hover::before {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition-delay: 0.35s;
+}
+[data-tip][data-tip-align='end']:hover::before {
+  transform: none;
+}
