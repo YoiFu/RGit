@@ -12,6 +12,10 @@
   import HistorySidebar from '$lib/components/HistorySidebar.svelte';
   import HistoryMain from '$lib/components/HistoryMain.svelte';
   import ConflictBanner from '$lib/components/ConflictBanner.svelte';
+  import PushRejectedBanner from '$lib/components/PushRejectedBanner.svelte';
+  import SyncDialog from '$lib/components/SyncDialog.svelte';
+  import MergeRequestDialog from '$lib/components/MergeRequestDialog.svelte';
+  import { forge } from '$lib/forge.svelte';
   import ContextMenu from '$lib/components/ContextMenu.svelte';
   import Toasts from '$lib/components/Toasts.svelte';
   import Prompts from '$lib/components/Prompts.svelte';
@@ -65,6 +69,22 @@
     if (!app.ready || app.configLocked) return;
     const id = setTimeout(() => api.configSave(JSON.parse(snapshot)).catch((e) => app.error(e)), 400);
     return () => clearTimeout(id);
+  });
+
+  // Merge request state: the server is asked again when the repository, branch or remote changes
+  // and after each fetch; the local comparison with the target branch also follows HEAD.
+  $effect(() => {
+    void app.path;
+    void app.status?.branch;
+    void (app.path ? app.lastFetched[app.path] : 0);
+    void JSON.stringify(app.config.forgeHosts);
+    untrack(() => forge.refresh(true));
+  });
+  $effect(() => {
+    void app.status?.headId;
+    void app.status?.upstream;
+    void app.status?.ahead;
+    untrack(() => forge.refresh(false));
   });
 
   let mainName = $derived(app.repo?.mainPath?.split(/[\\/]/).pop() ?? null);
@@ -161,6 +181,8 @@
     else if (key === 'b' && !e.shiftKey) (handled(), (app.popover = app.popover === 'branch' ? null : 'branch'));
     else if (key === 'n' && e.shiftKey) (handled(), app.openCreateBranch());
     else if (key === 'p' && e.shiftKey) (handled(), app.pull());
+    else if (key === 's' && e.shiftKey) (handled(), app.sync(true));
+    else if (key === 'm' && !e.shiftKey) (handled(), forge.activate());
     else if (key === 'p') (handled(), app.push());
     else if (key === 'a' && e.shiftKey) (handled(), app.openInEditor());
     else if (key === 'f' && e.shiftKey) (handled(), app.reveal());
@@ -212,6 +234,7 @@
 
   {#if app.repo}
     <ConflictBanner />
+    <PushRejectedBanner />
     <div class="body">
       <aside style:width="{app.config.sidebarWidth}px" data-tour="sidebar">
         <div class="tabs">
@@ -258,6 +281,8 @@
 {#if app.dialog === 'pruneWorktrees'}<PruneWorktreesDialog />{/if}
 {#if app.dialog === 'branchInWorktree'}<BranchInWorktreeDialog />{/if}
 {#if app.dialog === 'applyPatch'}<ApplyPatchDialog />{/if}
+{#if app.dialog === 'sync'}<SyncDialog />{/if}
+{#if app.dialog === 'mergeRequest'}<MergeRequestDialog />{/if}
 {#if dragging && (!app.dialog || app.dialog === 'applyPatch')}
   <div class="drop">
     <div class="drop-box">

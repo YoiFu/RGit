@@ -1,4 +1,5 @@
 mod blame;
+mod forge;
 mod git_cli;
 mod ops;
 mod patch;
@@ -239,9 +240,69 @@ async fn fetch(app: AppHandle, path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn pull(app: AppHandle, path: String) -> Result<(), String> {
+async fn pull(app: AppHandle, path: String, mode: String, autostash: bool) -> Result<(), String> {
     let p = progress(&app, "pull", &path);
-    blocking(move || ops::pull(&path, p)).await
+    blocking(move || ops::pull(&path, &mode, autostash, p)).await
+}
+
+#[tauri::command]
+async fn forge_detect(path: String, overrides: std::collections::HashMap<String, String>) -> Result<Option<forge::ForgeRemote>, String> {
+    blocking(move || forge::detect(&path, &overrides)).await
+}
+
+#[tauri::command]
+async fn forge_connect(target: forge::ForgeTarget, token: String) -> Result<forge::Account, String> {
+    forge::connect(target, token).await
+}
+
+#[tauri::command]
+async fn forge_account(target: forge::ForgeTarget) -> Result<forge::Account, String> {
+    forge::account(target).await
+}
+
+#[tauri::command]
+async fn forge_disconnect(host: String) -> Result<(), String> {
+    blocking(move || forge::token_delete(&host)).await
+}
+
+#[tauri::command]
+async fn forge_has_token(host: String) -> Result<bool, String> {
+    blocking(move || Ok(forge::token_get(&host).is_some())).await
+}
+
+#[tauri::command]
+async fn forge_project(target: forge::ForgeTarget) -> Result<forge::ProjectInfo, String> {
+    forge::project(target).await
+}
+
+#[tauri::command]
+async fn forge_branches(target: forge::ForgeTarget, search: String) -> Result<Vec<String>, String> {
+    forge::branches(target, search).await
+}
+
+#[tauri::command]
+async fn forge_members(target: forge::ForgeTarget, page: u32) -> Result<forge::MembersPage, String> {
+    forge::members(target, page).await
+}
+
+#[tauri::command]
+async fn forge_open_mr(target: forge::ForgeTarget, branch: String) -> Result<Option<forge::MrInfo>, String> {
+    forge::open_mr(target, branch).await
+}
+
+#[tauri::command]
+async fn forge_create_mr(target: forge::ForgeTarget, request: forge::CreateMr) -> Result<forge::Created, String> {
+    forge::create_mr(target, request).await
+}
+
+#[tauri::command]
+async fn forge_check_reviewer(target: forge::ForgeTarget, query: String) -> Result<forge::ReviewerCheck, String> {
+    forge::check_reviewer(target, query).await
+}
+
+#[tauri::command]
+async fn target_info(path: String, remote: String, target: Option<String>) -> Result<ops::TargetInfo, String> {
+    blocking(move || ops::target_info(&path, &remote, target)).await
 }
 
 #[tauri::command]
@@ -419,6 +480,18 @@ pub fn run() {
         .manage(update::Updates::default())
         .invoke_handler(tauri::generate_handler![
             open_url,
+            target_info,
+            forge_detect,
+            forge_connect,
+            forge_account,
+            forge_disconnect,
+            forge_has_token,
+            forge_project,
+            forge_branches,
+            forge_members,
+            forge_open_mr,
+            forge_create_mr,
+            forge_check_reviewer,
             config_load,
             config_save,
             background_set,

@@ -7,6 +7,7 @@
   import { COLOR_KEYS, PRESETS, findTheme, isValidTheme, type Theme } from '$lib/themes';
   import Modal from './Modal.svelte';
   import Icon from './Icon.svelte';
+  import AccountsSettings from './AccountsSettings.svelte';
   import { tour, TOURS, type TourId } from '$lib/tour.svelte';
   import { updater, formatSize } from '$lib/update.svelte';
 
@@ -18,7 +19,7 @@
   }
 
   const isMac = navigator.platform.toLowerCase().includes('mac');
-  const TABS = ['appearance', 'themes', 'general', 'repository', 'guides', 'updates'] as const;
+  const TABS = ['appearance', 'themes', 'general', 'repository', 'accounts', 'guides', 'updates'] as const;
   type Tab = (typeof TABS)[number];
   // dialogArg may still hold another dialog's argument when Settings is opened without one.
   let tab: Tab = $state(TABS.includes(app.dialogArg as Tab) ? (app.dialogArg as Tab) : 'appearance');
@@ -155,6 +156,7 @@
       <button class:on={tab === 'themes'} onclick={() => (tab = 'themes')}><Icon name="settings" size={14} />{t('settings.themes')}</button>
       <button class:on={tab === 'general'} onclick={() => (tab = 'general')}><Icon name="code" size={14} />{t('settings.general')}</button>
       <button class:on={tab === 'repository'} disabled={!app.repo} onclick={() => (tab = 'repository')}><Icon name="repo" size={14} />{t('settings.repository')}</button>
+      <button class:on={tab === 'accounts'} onclick={() => (tab = 'accounts')}><Icon name="users" size={14} />{t('settings.accounts')}</button>
       <button class:on={tab === 'guides'} onclick={() => (tab = 'guides')}><Icon name="help" size={14} />{t('tour.guides')}</button>
       <button class:on={tab === 'updates'} class:dot={updater.hasUpdate} onclick={() => (tab = 'updates')}><Icon name="down" size={14} />{t('settings.updates')}</button>
     </nav>
@@ -283,7 +285,20 @@
         <label class="field"><span>{t('settings.autoFetch')}</span>
           <input type="number" min="0" max="120" bind:value={app.config.autoFetchMinutes} />
         </label>
+        <div class="field"><span>{t('settings.pullStrategy')}</span>
+          <div class="segmented" style="align-self:flex-start">
+            <button class:on={app.config.pullStrategy === 'rebase'} onclick={() => (app.config.pullStrategy = 'rebase')}>{t('settings.pullRebase')}</button>
+            <button class:on={app.config.pullStrategy === 'merge'} onclick={() => (app.config.pullStrategy = 'merge')}>{t('settings.pullMerge')}</button>
+            <button class:on={app.config.pullStrategy === 'ff-only'} onclick={() => (app.config.pullStrategy = 'ff-only')}>{t('settings.pullFf')}</button>
+            <button class:on={app.config.pullStrategy === 'config'} onclick={() => (app.config.pullStrategy = 'config')}>{t('settings.pullConfig')}</button>
+          </div>
+          <small class="muted">{t('settings.pullHint')}</small>
+        </div>
+        <label class="row check"><input type="checkbox" bind:checked={app.config.autostash} />{t('settings.autostash')}</label>
+        <label class="row check"><input type="checkbox" bind:checked={app.config.syncPreview} />{t('settings.syncPreview')}</label>
         <div class="field"><span>{t('settings.gitVersion')}</span><code>{app.gitVersion || '—'}</code></div>
+      {:else if tab === 'accounts'}
+        <AccountsSettings />
       {:else if tab === 'repository'}
         <div class="row">
           <strong class="grow">{t('settings.remotes')}</strong>

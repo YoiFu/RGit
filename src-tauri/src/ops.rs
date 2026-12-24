@@ -295,13 +295,74 @@ pub fn fetch(path: &str, on_line: impl FnMut(&str)) -> Result<(), String> {
     run_streaming(Some(Path::new(path)), &args, on_line).map(|_| ())
 }
 
-pub fn pull(path: &str, on_line: impl FnMut(&str)) -> Result<(), String> {
+/// `mode`: "rebase" replays local commits on top of the upstream (no merge commit), "merge",
+/// "ff-only", or "config" to follow the repository's own `pull.rebase` setting.
+/// `autostash` sets uncommitted changes aside during the pull and restores them afterwards.
+pub fn pull(path: &str, mode: &str, autostash: bool, on_line: impl FnMut(&str)) -> Result<(), String> {
     let dir = Path::new(path);
     let mut args: Vec<String> = vec!["pull".into(), "--progress".into()];
-    if run(dir, ["config", "--get", "pull.rebase"]).map(|s| s.trim().is_empty()).unwrap_or(true) {
-        args.push("--no-rebase".into());
+    match mode {
+        "rebase" => args.push("--rebase".into()),
+        "merge" => args.push("--no-rebase".into()),
+        "ff-only" => args.push("--ff-only".into()),
+        "config" => {
+            if run(dir, ["config", "--get", "pull.rebase"]).map(|s| s.trim().is_empty()).unwrap_or(true) {
+                args.push("--no-rebase".into());
+            }
+        }
+        _ => return Err(format!("Unknown pull mode {mode}")),
+    }
+    if autostash && mode != "ff-only" {
+        args.push("--autostash".into());
     }
     run_streaming(Some(dir), &args, on_line).map(|_| ())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetInfo {
+    /// Branch the remote's HEAD points to (refs/remotes/<remote>/HEAD), if known locally.
+    pub remote_head: Option<String>,
+    /// Whether <remote>/<target> exists locally.
+    pub target_exists: bool,
+    /// Commits in HEAD that are not in <remote>/<target>.
+    pub ahead: Option<usize>,
+    pub files: Option<usize>,
+    pub insertions: Option<usize>,
+    pub deletions: Option<usize>,
+}
+
+fn valid_ref_part(s: &str) -> bool {
+    !s.is_empty() && !s.starts_with('-') && !s.contains("..") && !s.chars().any(|c| c.is_whitespace() || c == ':' || c == '~' || c == '^')
+}
+
+/// How HEAD compares with `<remote>/<target>` (used by "Create merge request").
+pub fn target_info(path: &str, remote: &str, target: Option<String>) -> Result<TargetInfo, String> {
+    let dir = Path::new(path);
+    if !valid_ref_part(remote) {
+        return Err(format!("Invalid remote: {remote}"));
+    }
+    let remote_head = run(dir, ["symbolic-ref", "--quiet", "--short", &format!("refs/remotes/{remote}/HEAD")])
+        .ok()
+        .map(|s| s.trim().to_string())
+        .and_then(|s| s.strip_prefix(&format!("{remote}/")).map(String::from));
+    let mut info = TargetInfo { remote_head, target_exists: false, ahead: None, files: None, insertions: None, deletions: None };
+    let Some(target) = target.filter(|t| valid_ref_part(t)) else { return Ok(info) };
+    let base = format!("refs/remotes/{remote}/{target}");
+    if run(dir, ["rev-parse", "--verify", "--quiet", &base]).is_err() {
+        return Ok(info);
+    }
+    info.target_exists = true;
+    info.ahead = run(dir, ["rev-list", "--count", &format!("{base}..HEAD")]).ok().and_then(|s| s.trim().parse().ok());
+    if let Ok(stat) = run(dir, ["diff", "--shortstat", &format!("{base}...HEAD")]) {
+        let num = |key: &str| {
+            stat.split(',').find(|p| p.contains(key)).and_then(|p| p.split_whitespace().next()?.parse().ok())
+        };
+        info.files = Some(num("file").unwrap_or(0));
+        info.insertions = Some(num("insertion").unwrap_or(0));
+        info.deletions = Some(num("deletion").unwrap_or(0));
+    }
+    Ok(info)
 }
 
 pub fn push(path: &str, on_line: impl FnMut(&str)) -> Result<(), String> {

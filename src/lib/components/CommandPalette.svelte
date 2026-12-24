@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { forge, mrWord } from '$lib/forge.svelte';
   import { app } from '$lib/state.svelte';
   import { t } from '$lib/i18n';
   import { PRESETS } from '$lib/themes';
@@ -25,6 +26,10 @@
         { label: t('cmd.fetch'), hint: '', run: () => app.fetch() },
         { label: t('cmd.pull'), hint: 'Ctrl+Shift+P', run: () => app.pull() },
         { label: t('cmd.push'), hint: 'Ctrl+P', run: () => app.push() },
+        { label: t('sync.pullRebase'), run: () => app.pull('rebase') },
+        { label: t('sync.pullMerge'), run: () => app.pull('merge') },
+        { label: t('sync.syncPush'), hint: 'Ctrl+Shift+S', run: () => app.sync(true) },
+        { label: mrWord(forge.remote?.kind).create, hint: 'Ctrl+M', keywords: 'merge pull request mr pr', run: () => forge.activate(true) },
         { label: t('cmd.newBranch'), hint: 'Ctrl+Shift+N', run: () => app.openCreateBranch() },
         { label: t('cmd.changes'), hint: 'Ctrl+1', run: () => (app.tab = 'changes') },
         { label: t('cmd.history'), hint: 'Ctrl+2', run: () => (app.tab = 'history') },

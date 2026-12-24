@@ -118,6 +118,94 @@ export interface CommitInfo {
   refs: string[];
 }
 
+export type PullMode = 'rebase' | 'merge' | 'ff-only' | 'config';
+
+export interface TargetInfo {
+  remoteHead: string | null;
+  targetExists: boolean;
+  ahead: number | null;
+  files: number | null;
+  insertions: number | null;
+  deletions: number | null;
+}
+
+/** "gitlab" | "github" | "bitbucket" | "unsupported" | "unknown" (self-hosted, type not chosen yet). */
+export type ForgeKind = 'gitlab' | 'github' | 'bitbucket' | 'unsupported' | 'unknown';
+
+export interface ForgeRemote {
+  remote: string;
+  url: string;
+  host: string;
+  scheme: string;
+  project: string;
+  kind: ForgeKind;
+  webUrl: string;
+  hasToken: boolean;
+}
+
+export interface ForgeTarget {
+  kind: string;
+  host: string;
+  scheme: string;
+  project: string;
+}
+
+export interface ForgeUser {
+  id: string;
+  username: string;
+  name: string | null;
+  avatarUrl: string | null;
+}
+
+export interface ForgeAccount {
+  user: ForgeUser;
+  scopes: string[] | null;
+  expiresAt: string | null;
+}
+
+export interface ForgeProject {
+  defaultBranch: string | null;
+  webUrl: string | null;
+}
+
+export interface MembersPage {
+  users: ForgeUser[];
+  nextPage: number | null;
+  total: number | null;
+}
+
+export interface MrInfo {
+  number: number;
+  url: string;
+  title: string;
+  targetBranch: string;
+  draft: boolean;
+}
+
+export interface CreateMrRequest {
+  source: string;
+  target: string;
+  title: string;
+  description: string;
+  draft: boolean;
+  assignees: ForgeUser[];
+  reviewers: ForgeUser[];
+  removeSource: boolean;
+  squash: boolean;
+}
+
+export interface MrCreated {
+  mr: MrInfo;
+  warnings: string[];
+}
+
+export type ReviewerStatus = 'member' | 'no_access' | 'unknown' | 'not_found';
+
+export interface ReviewerCheck {
+  status: ReviewerStatus;
+  user: ForgeUser | null;
+}
+
 export interface LogQuery {
   scope?: 'head' | 'all';
   refs?: string[];
@@ -218,7 +306,19 @@ export const api = {
   stagePaths: (path: string, paths: string[]) => invoke<void>('stage_paths', { path, paths }),
   gitignoreAdd: (path: string, pattern: string) => invoke<void>('gitignore_add', { path, pattern }),
   fetch: (path: string) => invoke<void>('fetch', { path }),
-  pull: (path: string) => invoke<void>('pull', { path }),
+  pull: (path: string, mode: PullMode, autostash: boolean) => invoke<void>('pull', { path, mode, autostash }),
+  targetInfo: (path: string, remote: string, target: string | null) => invoke<TargetInfo>('target_info', { path, remote, target }),
+  forgeDetect: (path: string, overrides: Record<string, string>) => invoke<ForgeRemote | null>('forge_detect', { path, overrides }),
+  forgeConnect: (target: ForgeTarget, token: string) => invoke<ForgeAccount>('forge_connect', { target, token }),
+  forgeAccount: (target: ForgeTarget) => invoke<ForgeAccount>('forge_account', { target }),
+  forgeDisconnect: (host: string) => invoke<void>('forge_disconnect', { host }),
+  forgeHasToken: (host: string) => invoke<boolean>('forge_has_token', { host }),
+  forgeProject: (target: ForgeTarget) => invoke<ForgeProject>('forge_project', { target }),
+  forgeBranches: (target: ForgeTarget, search: string) => invoke<string[]>('forge_branches', { target, search }),
+  forgeMembers: (target: ForgeTarget, page: number) => invoke<MembersPage>('forge_members', { target, page }),
+  forgeOpenMr: (target: ForgeTarget, branch: string) => invoke<MrInfo | null>('forge_open_mr', { target, branch }),
+  forgeCreateMr: (target: ForgeTarget, request: CreateMrRequest) => invoke<MrCreated>('forge_create_mr', { target, request }),
+  forgeCheckReviewer: (target: ForgeTarget, query: string) => invoke<ReviewerCheck>('forge_check_reviewer', { target, query }),
   push: (path: string) => invoke<void>('push', { path }),
   branches: (path: string) => invoke<BranchInfo[]>('branches', { path }),
   checkout: (path: string, name: string, remote: boolean) => invoke<void>('checkout', { path, name, remote }),

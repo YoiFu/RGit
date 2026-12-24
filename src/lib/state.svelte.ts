@@ -5,7 +5,10 @@ import {
   type BranchInfo,
   type DiffLine,
   type FileChange,
+  type ForgeUser,
   type Progress,
+  type PullMode,
+  type ReviewerStatus,
   type RepoInfo,
   type RepoStatus,
   type TagInfo,
@@ -56,6 +59,50 @@ export interface Config {  repos: RepoInfo[];
   toursSeen: string[];
   /** Tours whose "new" dot on the help button was already noticed. */
   toursNoticed: string[];
+  /** Default for Pull: "rebase" replays unpushed commits on top (no merge commit). */
+  pullStrategy: PullMode;
+  /** Set uncommitted changes aside during pull/sync and restore them afterwards. */
+  autostash: boolean;
+  /** Show the incoming/outgoing commits before syncing. */
+  syncPreview: boolean;
+  /** Provider chosen by the user for self-hosted servers: host → "gitlab" | "github". */
+  forgeHosts: Record<string, string>;
+  /** Connected accounts (the token itself is in the system keychain): host → who. */
+  forgeAccounts: Record<string, ForgeAccountInfo>;
+  /** Last merge request target per repository path. */
+  mrTargets: Record<string, string>;
+  /** People often asked for review, per server host. */
+  savedReviewers: Record<string, SavedReviewer[]>;
+  mrOpenAfterCreate: boolean;
+  mrDeleteSource: boolean;
+  mrSquash: boolean;
+}
+
+export interface ForgeAccountInfo {
+  kind: string;
+  scheme: string;
+  username: string;
+  name: string | null;
+  expiresAt: string | null;
+}
+
+export interface SavedReviewer {
+  /** What the user typed: an email or @username. */
+  query: string;
+  user: ForgeUser | null;
+  status: ReviewerStatus;
+  /** Project the access status was checked against. */
+  project: string;
+  checkedAt: number;
+}
+
+export interface SyncArg {
+  push: boolean;
+}
+
+/** git's wording when a push is refused because the remote has commits we don't. */
+export function isPushRejected(err: string): boolean {
+  return /\[rejected\]|\(fetch first\)|non-fast-forward|Updates were rejected/i.test(err);
 }
 
 export function defaultConfig(): Config {
@@ -87,6 +134,16 @@ export function defaultConfig(): Config {
     welcomeDone: false,
     toursSeen: [],
     toursNoticed: [],
+    pullStrategy: 'rebase',
+    autostash: true,
+    syncPreview: true,
+    forgeHosts: {},
+    forgeAccounts: {},
+    mrTargets: {},
+    savedReviewers: {},
+    mrOpenAfterCreate: true,
+    mrDeleteSource: true,
+    mrSquash: false,
   };
 }
 
@@ -132,6 +189,8 @@ export type Dialog =
   | 'pruneWorktrees'
   | 'branchInWorktree'
   | 'applyPatch'
+  | 'sync'
+  | 'mergeRequest'
   | null;
 
 export interface ApplyPatchArg {
@@ -194,6 +253,8 @@ class AppState {
   historyFilter = $state('');
 
   busy: string | null = $state(null);
+  /** Repository whose last push was rejected because the remote has new commits. */
+  pushRejected: string | null = $state(null);
   progress = $state('');
   lastFetched: Record<string, number> = $state({});
   lastCommit: { summary: string; time: number } | null = $state(null);
@@ -444,19 +505,66 @@ class AppState {
     await this.refreshAll();
   }
 
-  async pull() {
-    const path = this.path;
-    if (!path) return;
-    const ok = await this.run('pull', () => api.pull(path));
-    if (ok) this.lastFetched[path] = Date.now();
-    await this.refreshAll();
+  /** Like `run`, but hands the error back instead of showing it. "busy" when another operation runs. */
+  private async attempt(label: string, fn: () => Promise<unknown>): Promise<string | null> {
+    if (this.busy) return 'busy';
+    this.busy = label;
+    try {
+      await fn();
+      return null;
+    } catch (e) {
+      return String(e);
+    } finally {
+      this.busy = null;
+      this.progress = '';
+    }
   }
 
-  async push() {
+  async pull(mode: PullMode = this.config.pullStrategy): Promise<boolean> {
     const path = this.path;
-    if (!path) return;
-    await this.run('push', () => api.push(path));
+    if (!path) return false;
+    const err = await this.attempt('pull', () => api.pull(path, mode, this.config.autostash));
+    if (!err) {
+      this.lastFetched[path] = Date.now();
+      this.pushRejected = null;
+    }
     await this.refreshAll();
+    if (err && err !== 'busy') {
+      // Stopped on a conflict: the conflict banner takes over (Abort / Continue).
+      if (this.status && this.status.state !== 'clean') this.toast(t('sync.conflicts'), 'error', 9000);
+      else this.error(err);
+    }
+    return !err;
+  }
+
+  async push(): Promise<boolean> {
+    const path = this.path;
+    if (!path) return false;
+    const err = await this.attempt('push', () => api.push(path));
+    if (!err) this.pushRejected = null;
+    else if (isPushRejected(err)) this.pushRejected = path;
+    else if (err !== 'busy') this.error(err);
+    await this.refreshAll();
+    return !err;
+  }
+
+  /** Fetch, then pull (rebase) and push. Shows the preview first when that setting is on. */
+  async sync(push = true) {
+    if (!this.path || this.busy) return;
+    await this.fetch();
+    if (this.config.syncPreview) {
+      this.dialogArg = { push } satisfies SyncArg;
+      this.dialog = 'sync';
+      return;
+    }
+    await this.runSync(push);
+  }
+
+  async runSync(push: boolean) {
+    const ok = !this.status?.upstream || this.status.behind === 0 || (await this.pull('rebase'));
+    if (!ok || !push) return;
+    const st = this.status;
+    if (st && st.branch && (!st.upstream || st.ahead > 0)) await this.push();
   }
 
   // ---------- staging ----------

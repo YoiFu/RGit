@@ -8,6 +8,8 @@
   import HelpMenu from './HelpMenu.svelte';
   import { tour } from '$lib/tour.svelte';
   import { updater } from '$lib/update.svelte';
+  import { forge } from '$lib/forge.svelte';
+  import type { PullMode } from '$lib/api';
 
   let st = $derived(app.status);
   let mainName = $derived(app.repo?.mainPath?.split(/[\\/]/).pop() ?? null);
@@ -17,6 +19,7 @@
     if (!st) return null;
     if (!st.hasRemote) return { kind: 'none' as const, label: t('sync.noRemote'), icon: 'cloud' };
     if (!st.upstream && st.branch && !st.unborn) return { kind: 'publish' as const, label: t('sync.publish'), icon: 'up' };
+    if (st.behind > 0 && st.ahead > 0) return { kind: 'sync' as const, label: t('sync.sync', { remote }), icon: 'refresh', count: st.behind, ahead: st.ahead };
     if (st.behind > 0) return { kind: 'pull' as const, label: t('sync.pull', { remote }), icon: 'down', count: st.behind, ahead: st.ahead };
     if (st.ahead > 0) return { kind: 'push' as const, label: t('sync.push', { remote }), icon: 'up', count: st.ahead };
     return { kind: 'fetch' as const, label: t('sync.fetch', { remote }), icon: 'refresh' };
@@ -51,16 +54,50 @@
   function doSync() {
     if (!sync) return;
     if (sync.kind === 'pull') app.pull();
+    else if (sync.kind === 'sync') app.sync(true);
     else if (sync.kind === 'push' || sync.kind === 'publish') app.push();
     else if (sync.kind === 'fetch') app.fetch();
   }
 
   function syncMenu(e: MouseEvent) {
+    const def = app.config.pullStrategy;
+    const pullItem = (mode: PullMode, label: string) => ({
+      label: def === mode ? `${label}  ✓` : label,
+      action: () => app.pull(mode),
+      disabled: !st?.upstream,
+    });
     app.openMenu(e, [
       { label: t('cmd.fetch'), action: () => app.fetch(), disabled: !st?.hasRemote },
-      { label: t('cmd.pull'), action: () => app.pull(), disabled: !st?.upstream },
+      pullItem('rebase', t('sync.pullRebase')),
+      pullItem('merge', t('sync.pullMerge')),
+      pullItem('ff-only', t('sync.pullFf')),
       { label: t('cmd.push'), action: () => app.push(), disabled: !st?.hasRemote || !st?.branch },
+      { separator: true },
+      { label: t('sync.syncPush'), action: () => app.sync(true), disabled: !st?.hasRemote || !st?.branch },
+      { separator: true },
+      { label: t('sync.defaultStrategy'), action: () => app.openSettings('general') },
     ]);
+  }
+
+  function caretMenu(e: MouseEvent) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    syncMenu(new MouseEvent('contextmenu', { clientX: r.left, clientY: r.bottom + 2 }));
+  }
+
+  let mr = $derived(forge.button);
+
+  function mrMenu(e: MouseEvent) {
+    const b = forge.button;
+    if (b.hidden) return;
+    const items = b.open
+      ? [
+          { label: t('mr.openInBrowser'), action: () => forge.activate() },
+          { label: t('mr.copyLink'), action: () => app.copy(b.open!.url) },
+          { separator: true },
+          { label: t('mr.createOther'), action: () => forge.activate(true) },
+        ]
+      : [{ label: t('mr.createInto'), action: () => forge.activate(true), disabled: b.disabled && b.sub !== t('mr.state.nothing') }];
+    app.openMenu(e, items);
   }
 
   let tick = $state(0);
@@ -122,11 +159,38 @@
           {#if busyLabel && app.progress}{app.progress}{:else}{fetchedText}{/if}
         </small>
       </span>
-      {#if sync && 'count' in sync && sync.count}
-        <span class="count">{sync.count}{#if sync.kind === 'pull' && sync.ahead}<Icon name="up" size={11} />{sync.ahead}{/if}</span>
+      {#if sync?.kind === 'sync'}
+        <span class="count dual">↓{sync.count} ↑{sync.ahead}</span>
+      {:else if sync && 'count' in sync && sync.count}
+        <span class="count">{sync.count}</span>
       {/if}
     </button>
+    <button
+      class="caret"
+      class:open={!!app.menu}
+      disabled={!sync || sync.kind === 'none' || !!app.busy}
+      data-tip={t('sync.more')}
+      aria-label={t('sync.more')}
+      onclick={caretMenu}><Icon name="chevron-down" size={14} /></button>
   </div>
+
+  {#if !mr.hidden}
+    <div class="slot mr" data-tour="mr">
+      <button
+        class="tb"
+        disabled={mr.disabled}
+        data-tip={mr.tip || null}
+        aria-label={mr.label}
+        onclick={() => forge.activate()}
+        oncontextmenu={mrMenu}>
+        <Icon name={mr.open ? 'external' : 'merge'} />
+        <span class="text">
+          <strong class="ellipsis">{mr.label}</strong>
+          <small class="ellipsis">{mr.sub}</small>
+        </span>
+      </button>
+    </div>
+  {/if}
 
   <div class="spacer"></div>
 
@@ -204,7 +268,42 @@
     width: 260px;
   }
   .slot.sync {
-    width: 260px;
+    width: 270px;
+  }
+  .slot.mr {
+    width: 230px;
+  }
+  .caret {
+    width: 28px;
+    flex: none;
+    border: none;
+    border-left: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .caret:hover:not(:disabled) {
+    background: var(--surface2);
+    color: var(--text);
+  }
+  .caret:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  /* Narrow windows: the merge request button keeps only its icon (label in the tooltip). */
+  @media (max-width: 1240px) {
+    .slot.repo,
+    .slot.branch {
+      width: 220px;
+    }
+    .slot.mr {
+      width: auto;
+    }
+    .slot.mr .text {
+      display: none;
+    }
   }
   .tb {
     flex: 1;
@@ -256,6 +355,10 @@
     border-radius: 10px;
     background: var(--accent);
     color: var(--accentText);
+  }
+  .count.dual {
+    background: var(--warning);
+    color: #000;
   }
   .count :global(svg) {
     color: var(--accentText);
