@@ -215,11 +215,12 @@ mod tests {
 
     #[test]
     fn add_list_lock_remove_prune() {
-        // macOS: /var -> /private/var symlink; git reports the resolved path.
-        #[cfg(not(windows))]
+        // Use the temp dir's real path, as git reports it: on macOS /var is a symlink to
+        // /private/var, and on Windows TEMP may hold an 8.3 short name (C:\Users\RUNNER~1).
         let tmp = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+        // Windows canonical paths carry a \\?\ prefix that git does not accept.
         #[cfg(windows)]
-        let tmp = std::env::temp_dir();
+        let tmp = std::path::PathBuf::from(tmp.to_string_lossy().trim_start_matches(r"\\?\").to_string());
         let base = tmp.join(format!("rgit-test-wt-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let main = base.join("main");
