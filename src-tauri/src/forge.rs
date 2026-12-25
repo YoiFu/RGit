@@ -395,6 +395,15 @@ impl Api {
         }
     }
 
+    async fn write(&self, method: Method, path: &str, body: Value) -> Result<Value, String> {
+        let (status, _, resp) = self.send(self.req(method, path).json(&body)).await?;
+        if status.is_success() {
+            Ok(resp)
+        } else {
+            Err(self.fail(status, &resp))
+        }
+    }
+
     fn project_path(&self, project: &str) -> String {
         if self.gitlab {
             format!("/projects/{}", enc(project))
@@ -590,6 +599,18 @@ pub async fn create_mr(t: ForgeTarget, r: CreateMr) -> Result<Created, String> {
         }
         Ok(Created { mr, warnings })
     }
+}
+
+/// Changes the target branch of an open merge request / the base of a pull request.
+pub async fn retarget_mr(t: ForgeTarget, number: u64, branch: String) -> Result<MrInfo, String> {
+    let api = Api::new(&t, None)?;
+    let base = api.project_path(&t.project);
+    let v = if api.gitlab {
+        api.write(Method::PUT, &format!("{base}/merge_requests/{number}"), json!({ "target_branch": branch })).await?
+    } else {
+        api.write(Method::PATCH, &format!("{base}/pulls/{number}"), json!({ "base": branch })).await?
+    };
+    Ok(mr_of(&v, api.gitlab))
 }
 
 /// Finds a person by email or @username and checks they can access `project`.

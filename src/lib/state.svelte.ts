@@ -101,6 +101,10 @@ export interface SyncArg {
 }
 
 /** git's wording when a push is refused because the remote has commits we don't. */
+export interface RebaseOntoArg {
+  onto: string | null;
+}
+
 export function isPushRejected(err: string): boolean {
   return /\[rejected\]|\(fetch first\)|non-fast-forward|Updates were rejected/i.test(err);
 }
@@ -191,6 +195,7 @@ export type Dialog =
   | 'applyPatch'
   | 'sync'
   | 'mergeRequest'
+  | 'rebaseOnto'
   | null;
 
 export interface ApplyPatchArg {
@@ -537,10 +542,11 @@ class AppState {
     return !err;
   }
 
-  async push(): Promise<boolean> {
+  /** `force` = --force-with-lease, for a branch whose pushed commits were rewritten by a rebase. */
+  async push(force = false): Promise<boolean> {
     const path = this.path;
     if (!path) return false;
-    const err = await this.attempt('push', () => api.push(path));
+    const err = await this.attempt('push', () => api.push(path, force));
     if (!err) this.pushRejected = null;
     else if (isPushRejected(err)) this.pushRejected = path;
     else if (err !== 'busy') this.error(err);
@@ -558,6 +564,34 @@ class AppState {
       return;
     }
     await this.runSync(push);
+  }
+
+  /** Opens "Rebase onto another branch", optionally with the new base already chosen. */
+  openRebaseOnto(onto?: string) {
+    if (!this.status?.branch) return;
+    this.dialogArg = { onto: onto ?? null } satisfies RebaseOntoArg;
+    this.dialog = 'rebaseOnto';
+  }
+
+  /** Moves the branch's own commits from `from` onto `onto`. False when it failed or stopped on a conflict. */
+  async rebaseOnto(onto: string, from: string | null): Promise<boolean> {
+    const path = this.path;
+    if (!path) return false;
+    const err = await this.attempt('rebase', () => api.rebaseOnto(path, onto, from, this.config.autostash));
+    await this.refreshAll();
+    if (err && err !== 'busy') {
+      if (this.status && this.status.state !== 'clean') this.toast(t('onto.conflicts'), 'error', 12000);
+      else this.error(err);
+    }
+    return !err;
+  }
+
+  /** Force push (with lease) after confirming. */
+  async forcePush() {
+    const st = this.status;
+    if (!st?.branch || !st.upstream) return;
+    if (!(await this.confirm(t('onto.confirmForce', { upstream: st.upstream }), { danger: true, okLabel: t('onto.forcePush') }))) return;
+    await this.push(true);
   }
 
   async runSync(push: boolean) {

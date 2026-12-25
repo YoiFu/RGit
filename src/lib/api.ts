@@ -319,7 +319,12 @@ export const api = {
   forgeOpenMr: (target: ForgeTarget, branch: string) => invoke<MrInfo | null>('forge_open_mr', { target, branch }),
   forgeCreateMr: (target: ForgeTarget, request: CreateMrRequest) => invoke<MrCreated>('forge_create_mr', { target, request }),
   forgeCheckReviewer: (target: ForgeTarget, query: string) => invoke<ReviewerCheck>('forge_check_reviewer', { target, query }),
-  push: (path: string) => invoke<void>('push', { path }),
+  push: (path: string, force = false) => invoke<void>('push', { path, force }),
+  rebaseOnto: (path: string, onto: string, from: string | null, autostash: boolean) =>
+    invoke<void>('rebase_onto', { path, onto, from, autostash }),
+  guessBase: (path: string, remote: string, exclude: string[]) => invoke<string | null>('guess_base', { path, remote, exclude }),
+  forgeRetargetMr: (target: ForgeTarget, number: number, branch: string) =>
+    invoke<MrInfo>('forge_retarget_mr', { target, number, branch }),
   branches: (path: string) => invoke<BranchInfo[]>('branches', { path }),
   checkout: (path: string, name: string, remote: boolean) => invoke<void>('checkout', { path, name, remote }),
   branchCreate: (path: string, name: string, start: string | null, checkout: boolean) =>

@@ -72,8 +72,10 @@
       pullItem('merge', t('sync.pullMerge')),
       pullItem('ff-only', t('sync.pullFf')),
       { label: t('cmd.push'), action: () => app.push(), disabled: !st?.hasRemote || !st?.branch },
+      { label: t('onto.forcePushMenu'), action: () => app.forcePush(), disabled: !st?.upstream || !st.branch || !(st.ahead > 0 && st.behind > 0) },
       { separator: true },
       { label: t('sync.syncPush'), action: () => app.sync(true), disabled: !st?.hasRemote || !st?.branch },
+      { label: t('onto.menu'), action: () => app.openRebaseOnto(), disabled: !st?.branch || st.state !== 'clean' },
       { separator: true },
       { label: t('sync.defaultStrategy'), action: () => app.openSettings('general') },
     ]);

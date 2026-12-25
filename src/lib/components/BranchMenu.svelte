@@ -33,6 +33,11 @@
         action: () => app.openNewWorktree(b.remote ? 'remote' : 'branch', b.name),
       },
       { label: t('branch.createFrom'), action: () => app.openCreateBranch(b.name) },
+      {
+        label: t('onto.branchMenu', { branch: app.status?.branch ?? '', onto: b.name }),
+        disabled: b.current || !app.status?.branch || app.status.state !== 'clean',
+        action: () => app.openRebaseOnto(b.name),
+      },
       { separator: true },
       ...(b.remote
         ? [{ label: t('branch.deleteRemote'), danger: true, action: () => app.deleteBranch(b) }]

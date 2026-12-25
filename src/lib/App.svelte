@@ -15,6 +15,7 @@
   import PushRejectedBanner from '$lib/components/PushRejectedBanner.svelte';
   import SyncDialog from '$lib/components/SyncDialog.svelte';
   import MergeRequestDialog from '$lib/components/MergeRequestDialog.svelte';
+  import RebaseOntoDialog from '$lib/components/RebaseOntoDialog.svelte';
   import { forge } from '$lib/forge.svelte';
   import ContextMenu from '$lib/components/ContextMenu.svelte';
   import Toasts from '$lib/components/Toasts.svelte';
@@ -283,6 +284,7 @@
 {#if app.dialog === 'applyPatch'}<ApplyPatchDialog />{/if}
 {#if app.dialog === 'sync'}<SyncDialog />{/if}
 {#if app.dialog === 'mergeRequest'}<MergeRequestDialog />{/if}
+{#if app.dialog === 'rebaseOnto'}<RebaseOntoDialog />{/if}
 {#if dragging && (!app.dialog || app.dialog === 'applyPatch')}
   <div class="drop">
     <div class="drop-box">

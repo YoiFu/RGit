@@ -306,9 +306,25 @@ async fn target_info(path: String, remote: String, target: Option<String>) -> Re
 }
 
 #[tauri::command]
-async fn push(app: AppHandle, path: String) -> Result<(), String> {
+async fn push(app: AppHandle, path: String, force: Option<bool>) -> Result<(), String> {
     let p = progress(&app, "push", &path);
-    blocking(move || ops::push(&path, p)).await
+    blocking(move || ops::push(&path, force.unwrap_or(false), p)).await
+}
+
+#[tauri::command]
+async fn rebase_onto(app: AppHandle, path: String, onto: String, from: Option<String>, autostash: bool) -> Result<(), String> {
+    let p = progress(&app, "rebase", &path);
+    blocking(move || ops::rebase_onto(&path, &onto, from, autostash, p)).await
+}
+
+#[tauri::command]
+async fn guess_base(path: String, remote: String, exclude: Vec<String>) -> Result<Option<String>, String> {
+    blocking(move || ops::guess_base(&path, &remote, exclude)).await
+}
+
+#[tauri::command]
+async fn forge_retarget_mr(target: forge::ForgeTarget, number: u64, branch: String) -> Result<forge::MrInfo, String> {
+    forge::retarget_mr(target, number, branch).await
 }
 
 #[tauri::command]
@@ -491,6 +507,9 @@ pub fn run() {
             forge_members,
             forge_open_mr,
             forge_create_mr,
+            forge_retarget_mr,
+            rebase_onto,
+            guess_base,
             forge_check_reviewer,
             config_load,
             config_save,

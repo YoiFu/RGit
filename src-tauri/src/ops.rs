@@ -336,6 +336,64 @@ fn valid_ref_part(s: &str) -> bool {
     !s.is_empty() && !s.starts_with('-') && !s.contains("..") && !s.chars().any(|c| c.is_whitespace() || c == ':' || c == '~' || c == '^')
 }
 
+fn valid_rev(dir: &Path, rev: &str) -> Result<(), String> {
+    if rev.is_empty() || rev.starts_with('-') || rev.chars().any(|c| c.is_whitespace()) {
+        return Err(format!("Invalid branch: {rev}"));
+    }
+    run(dir, ["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")])
+        .map(|_| ())
+        .map_err(|_| format!("Branch not found: {rev}"))
+}
+
+/// Moves the current branch's own commits onto `onto`.
+/// With `from` (the branch it was started from): `git rebase --onto <onto> <from>`, so only the
+/// commits made after leaving `from` move, and commits that exist only on `from` are left behind.
+pub fn rebase_onto(path: &str, onto: &str, from: Option<String>, autostash: bool, on_line: impl FnMut(&str)) -> Result<(), String> {
+    let dir = Path::new(path);
+    valid_rev(dir, onto)?;
+    let mut args: Vec<String> = vec!["-c".into(), "core.editor=true".into(), "rebase".into()];
+    if autostash {
+        args.push("--autostash".into());
+    }
+    match from.filter(|f| !f.trim().is_empty()) {
+        Some(from) => {
+            valid_rev(dir, &from)?;
+            args.extend(["--onto".into(), onto.into(), from]);
+        }
+        None => args.push(onto.into()),
+    }
+    run_streaming(Some(dir), &args, on_line).map(|_| ())
+}
+
+/// Guesses which remote branch HEAD was started from: the one HEAD has the fewest own commits on
+/// top of (its own upstream and `exclude` are skipped). Returns e.g. "origin/v0.7".
+pub fn guess_base(path: &str, remote: &str, exclude: Vec<String>) -> Result<Option<String>, String> {
+    let repo = repo::open(path)?;
+    let head = repo.head().map_err(|e| e.to_string())?.peel_to_commit().map_err(|e| e.to_string())?.id();
+    // The branch's own copy on the remote holds our pushed commits, so it is never the base.
+    // An upstream with another name (a branch created from origin/v0.7 tracks it) still counts.
+    let own = repo::status(path)?.branch.map(|b| format!("{remote}/{b}"));
+    let prefix = format!("{remote}/");
+    let mut best: Option<(usize, usize, String)> = None;
+    for b in repo.branches(Some(git2::BranchType::Remote)).map_err(|e| e.to_string())?.flatten().take(2000) {
+        let (branch, _) = b;
+        let Ok(Some(name)) = branch.name() else { continue };
+        let name = name.to_string();
+        if !name.starts_with(&prefix) || name.ends_with("/HEAD") || Some(&name) == own.as_ref() || exclude.contains(&name) {
+            continue;
+        }
+        let Some(oid) = branch.get().target() else { continue };
+        let Ok((ours, theirs)) = repo.graph_ahead_behind(head, oid) else { continue };
+        if ours == 0 {
+            continue;
+        }
+        if best.as_ref().is_none_or(|(o, t, _)| (ours, theirs) < (*o, *t)) {
+            best = Some((ours, theirs, name));
+        }
+    }
+    Ok(best.map(|(_, _, n)| n))
+}
+
 /// How HEAD compares with `<remote>/<target>` (used by "Create merge request").
 pub fn target_info(path: &str, remote: &str, target: Option<String>) -> Result<TargetInfo, String> {
     let dir = Path::new(path);
@@ -365,10 +423,15 @@ pub fn target_info(path: &str, remote: &str, target: Option<String>) -> Result<T
     Ok(info)
 }
 
-pub fn push(path: &str, on_line: impl FnMut(&str)) -> Result<(), String> {
+/// `force` uses --force-with-lease: needed after a rebase rewrote commits that were already pushed;
+/// it still refuses when the remote branch moved since our last fetch.
+pub fn push(path: &str, force: bool, on_line: impl FnMut(&str)) -> Result<(), String> {
     let dir = Path::new(path);
     let st = repo::status(path)?;
     let mut args: Vec<String> = vec!["push".into(), "--progress".into()];
+    if force && st.upstream.is_some() {
+        args.push("--force-with-lease".into());
+    }
     if st.upstream.is_none() {
         let branch = st.branch.ok_or("Cannot push a detached HEAD")?;
         let remotes = repo::remotes(path)?;
@@ -550,5 +613,64 @@ pub fn conflict_op(path: &str, op: &str) -> Result<(), String> {
             }
         }
         _ => Err(format!("Unknown operation {op}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let out = std::process::Command::new("git").args(args).current_dir(dir).output().unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn commit(dir: &Path, file: &str, msg: &str) {
+        std::fs::write(dir.join(file), msg).unwrap();
+        git(dir, &["add", "."]);
+        git(dir, &["commit", "-q", "-m", msg]);
+    }
+
+    /// A feature branch started from v0.7 must end up on v0.8 with only its own commits.
+    #[test]
+    fn rebases_onto_new_target() {
+        let base = std::env::temp_dir().join(format!("rgit-test-onto-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (origin, work) = (base.join("origin"), base.join("work"));
+        std::fs::create_dir_all(&origin).unwrap();
+        git(&origin, &["init", "-q", "-b", "main"]);
+        git(&origin, &["config", "user.email", "t@t"]);
+        git(&origin, &["config", "user.name", "t"]);
+        commit(&origin, "base.txt", "base");
+        git(&origin, &["checkout", "-q", "-b", "v0.7"]);
+        commit(&origin, "v07.txt", "only on v0.7");
+        git(&origin, &["checkout", "-q", "main"]);
+        git(&origin, &["checkout", "-q", "-b", "v0.8"]);
+        commit(&origin, "v08.txt", "only on v0.8");
+        git(&base, &["clone", "-q", origin.to_str().unwrap(), "work"]);
+        git(&work, &["config", "user.email", "t@t"]);
+        git(&work, &["config", "user.name", "t"]);
+        git(&work, &["checkout", "-q", "-b", "feature", "origin/v0.7"]);
+        commit(&work, "f1.txt", "feature 1");
+        commit(&work, "f2.txt", "feature 2");
+        let path = work.to_str().unwrap();
+
+        assert_eq!(guess_base(path, "origin", vec![]).unwrap().as_deref(), Some("origin/v0.7"));
+        assert_eq!(guess_base(path, "origin", vec!["origin/v0.7".into()]).unwrap().as_deref(), Some("origin/main"));
+
+        // Once pushed, its own remote copy (with an unpushed commit on top) must not win.
+        git(&work, &["push", "-q", "-u", "origin", "feature"]);
+        commit(&work, "f3.txt", "feature 3");
+        assert_eq!(guess_base(path, "origin", vec![]).unwrap().as_deref(), Some("origin/v0.7"));
+        git(&work, &["reset", "-q", "--hard", "HEAD~1"]);
+
+        rebase_onto(path, "origin/v0.8", Some("origin/v0.7".into()), true, |_| {}).unwrap();
+        let log = git(&work, &["log", "--format=%s"]);
+        assert_eq!(log.lines().collect::<Vec<_>>(), ["feature 2", "feature 1", "only on v0.8", "base"]);
+
+        assert!(rebase_onto(path, "--exec=x", None, true, |_| {}).is_err());
+        assert!(rebase_onto(path, "origin/nope", None, true, |_| {}).is_err());
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
