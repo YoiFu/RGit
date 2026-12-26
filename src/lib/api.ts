@@ -106,6 +106,11 @@ export interface FileDiff {
   hunks: DiffHunk[];
 }
 
+export interface MrText {
+  title: string;
+  description: string;
+}
+
 export interface CommitInfo {
   id: string;
   shortId: string;
@@ -322,6 +327,7 @@ export const api = {
   push: (path: string, force = false) => invoke<void>('push', { path, force }),
   rebaseOnto: (path: string, onto: string, from: string | null, autostash: boolean) =>
     invoke<void>('rebase_onto', { path, onto, from, autostash }),
+  mrText: (path: string, base: string | null) => invoke<MrText | null>('mr_text', { path, base }),
   guessBase: (path: string, remote: string, exclude: string[]) => invoke<string | null>('guess_base', { path, remote, exclude }),
   forgeRetargetMr: (target: ForgeTarget, number: number, branch: string) =>
     invoke<MrInfo>('forge_retarget_mr', { target, number, branch }),

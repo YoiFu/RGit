@@ -345,6 +345,44 @@ fn valid_rev(dir: &Path, rev: &str) -> Result<(), String> {
         .map_err(|_| format!("Branch not found: {rev}"))
 }
 
+#[derive(Serialize)]
+pub struct MrText {
+    pub title: String,
+    pub description: String,
+}
+
+/// Splits a commit message into the MR title (its first line) and description (everything after it).
+pub fn split_message(raw: &str) -> MrText {
+    let raw = raw.trim();
+    let (first, rest) = raw.split_once('\n').unwrap_or((raw, ""));
+    MrText { title: first.trim().to_string(), description: rest.trim().to_string() }
+}
+
+/// Title and description for a merge request, from the branch's own work: the oldest commit after
+/// `base` written by this repository's user (`git config user.email`), else the newest commit in
+/// that range. Without a base only HEAD is used, so other people's history is never picked up.
+pub fn mr_text(path: &str, base: Option<String>) -> Result<Option<MrText>, String> {
+    let dir = Path::new(path);
+    let range = match base.filter(|b| !b.trim().is_empty()) {
+        Some(b) => {
+            valid_rev(dir, &b)?;
+            format!("{b}..HEAD")
+        }
+        None => "HEAD^!".to_string(),
+    };
+    let out = run(dir, ["log", "--no-merges", "--reverse", "--format=%H%x1f%ae", "--max-count=500", &range]).unwrap_or_default();
+    let commits: Vec<(&str, &str)> = out.lines().filter_map(|l| l.split_once('\x1f')).collect();
+    let me = run(dir, ["config", "--get", "user.email"]).map(|s| s.trim().to_lowercase()).unwrap_or_default();
+    let pick = commits
+        .iter()
+        .find(|(_, email)| !me.is_empty() && email.to_lowercase() == me)
+        .or(commits.last())
+        .map(|(id, _)| id.to_string());
+    let Some(id) = pick else { return Ok(None) };
+    let raw = run(dir, ["log", "-1", "--format=%B", &id])?;
+    Ok(Some(split_message(&raw)))
+}
+
 /// Moves the current branch's own commits onto `onto`.
 /// With `from` (the branch it was started from): `git rebase --onto <onto> <from>`, so only the
 /// commits made after leaving `from` move, and commits that exist only on `from` are left behind.
@@ -632,6 +670,17 @@ mod tests {
         git(dir, &["commit", "-q", "-m", msg]);
     }
 
+    #[test]
+    fn splits_mr_message() {
+        let m = split_message("Fix login timeout\n\nRetry once when the token expired.\n\nRef: JIRA-123\n");
+        assert_eq!(m.title, "Fix login timeout");
+        assert_eq!(m.description, "Retry once when the token expired.\n\nRef: JIRA-123");
+        // No blank line after the title: the title is still only the first line.
+        let m = split_message("Title\nRef: JIRA-1");
+        assert_eq!((m.title.as_str(), m.description.as_str()), ("Title", "Ref: JIRA-1"));
+        assert_eq!(split_message("Only a title").description, "");
+    }
+
     /// A feature branch started from v0.7 must end up on v0.8 with only its own commits.
     #[test]
     fn rebases_onto_new_target() {
@@ -665,9 +714,19 @@ mod tests {
         assert_eq!(guess_base(path, "origin", vec![]).unwrap().as_deref(), Some("origin/v0.7"));
         git(&work, &["reset", "-q", "--hard", "HEAD~1"]);
 
+        // MR text comes from our own oldest commit on the branch, never from v0.7's history.
+        git(&work, &["commit", "-q", "--amend", "-m", "Feature title\n\nWhat it does.\n\nRef: T-1"]);
+        git(&work, &["-c", "user.email=other@x", "commit", "-q", "--allow-empty", "-m", "someone else"]);
+        let m = mr_text(path, Some("origin/v0.7".into())).unwrap().unwrap();
+        assert_eq!((m.title.as_str(), m.description.as_str()), ("feature 1", ""));
+        let m = mr_text(path, Some("HEAD~2".into())).unwrap().unwrap();
+        assert_eq!((m.title.as_str(), m.description.as_str()), ("Feature title", "What it does.\n\nRef: T-1"));
+        assert_eq!(mr_text(path, None).unwrap().unwrap().title, "someone else");
+        git(&work, &["reset", "-q", "--hard", "HEAD~1"]);
+
         rebase_onto(path, "origin/v0.8", Some("origin/v0.7".into()), true, |_| {}).unwrap();
         let log = git(&work, &["log", "--format=%s"]);
-        assert_eq!(log.lines().collect::<Vec<_>>(), ["feature 2", "feature 1", "only on v0.8", "base"]);
+        assert_eq!(log.lines().collect::<Vec<_>>(), ["Feature title", "feature 1", "only on v0.8", "base"]);
 
         assert!(rebase_onto(path, "--exec=x", None, true, |_| {}).is_err());
         assert!(rebase_onto(path, "origin/nope", None, true, |_| {}).is_err());

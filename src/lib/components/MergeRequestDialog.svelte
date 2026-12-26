@@ -4,7 +4,7 @@
   import { onMount } from 'svelte';
   import { app } from '$lib/state.svelte';
   import { t } from '$lib/i18n';
-  import { api, type CommitInfo, type ForgeAccount, type ForgeUser, type TargetInfo } from '$lib/api';
+  import { api, type MrText, type ForgeAccount, type ForgeUser, type TargetInfo } from '$lib/api';
   import {
     forge,
     errText,
@@ -95,10 +95,11 @@
   let branches: string[] = $state([]);
   let target = $state('');
   let info: TargetInfo | null = $state(null);
-  let commits: CommitInfo[] = $state([]);
   let title = $state('');
   let description = $state('');
-  let prefilled = false;
+  /** Set once the user types in a field: from then on it is never overwritten. */
+  let titleEdited = false;
+  let descEdited = false;
   let assignees: ForgeUser[] = $state([]);
   let reviewers: ForgeUser[] = $state([]);
   let members: ForgeUser[] = $state([]);
@@ -172,7 +173,6 @@
     void st?.headId;
     if (!path || !r || !tgt) {
       info = null;
-      commits = [];
       return;
     }
     let cancelled = false;
@@ -181,11 +181,11 @@
       .then(async (i) => {
         if (cancelled) return;
         info = i;
-        const range = i.targetExists ? [`${r.remote}/${tgt}..HEAD`] : st?.upstream ? ['@{u}..HEAD'] : ['HEAD'];
-        const list = await api.log(path, { refs: range, limit: 50 }).catch(() => []);
+        // Only this branch's own work: from the target, or from the branch it was started from.
+        const base = i.targetExists ? `${r.remote}/${tgt}` : await api.guessBase(path, r.remote, []).catch(() => null);
+        const text = await api.mrText(path, base).catch(() => null);
         if (cancelled) return;
-        commits = list;
-        prefill();
+        prefill(text);
       })
       .catch(() => !cancelled && (info = null));
     return () => (cancelled = true);
@@ -197,16 +197,11 @@
     return words ? words[0].toUpperCase() + words.slice(1) : branch;
   }
 
-  function prefill() {
-    if (prefilled || step !== 'form') return;
-    prefilled = true;
-    if (commits.length === 1) {
-      title = commits[0].summary;
-      description = commits[0].body;
-    } else {
-      title = humanize(source);
-      description = [...commits].reverse().map((c) => `- ${c.summary}`).join('\n');
-    }
+  /** Title = first line of the branch's commit message, description = the rest of it. */
+  function prefill(text: MrText | null) {
+    if (step !== 'form') return;
+    if (!titleEdited) title = text?.title || humanize(source);
+    if (!descEdited) description = text?.description ?? '';
   }
 
   let canCreate = $derived(
@@ -385,8 +380,8 @@
     {#if info?.targetExists && info.ahead === 0 && target.trim() !== source}
       <div class="callout warn"><Icon name="alert" />{t('mr.tip.nothing', { branch: source, target: target.trim() })}</div>
     {/if}
-    <label class="field"><span>{t('mr.title')}</span><input bind:value={title} spellcheck="false" /></label>
-    <label class="field"><span>{t('mr.description')}</span><textarea rows="5" bind:value={description}></textarea></label>
+    <label class="field"><span>{t('mr.title')}</span><input bind:value={title} spellcheck="false" oninput={() => (titleEdited = true)} /></label>
+    <label class="field"><span>{t('mr.description')}</span><textarea rows="5" bind:value={description} oninput={() => (descEdited = true)}></textarea></label>
     <div class="grid2">
       <div class="field">
         <span>{t('mr.assignee')}</span>

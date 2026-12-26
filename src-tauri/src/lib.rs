@@ -318,6 +318,11 @@ async fn rebase_onto(app: AppHandle, path: String, onto: String, from: Option<St
 }
 
 #[tauri::command]
+async fn mr_text(path: String, base: Option<String>) -> Result<Option<ops::MrText>, String> {
+    blocking(move || ops::mr_text(&path, base)).await
+}
+
+#[tauri::command]
 async fn guess_base(path: String, remote: String, exclude: Vec<String>) -> Result<Option<String>, String> {
     blocking(move || ops::guess_base(&path, &remote, exclude)).await
 }
@@ -510,6 +515,7 @@ pub fn run() {
             forge_retarget_mr,
             rebase_onto,
             guess_base,
+            mr_text,
             forge_check_reviewer,
             config_load,
             config_save,
