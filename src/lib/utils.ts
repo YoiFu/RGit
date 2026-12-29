@@ -1,7 +1,6 @@
-/** Applied while typing: spaces and characters Git forbids become '-', everything lower case. */
+/** Applied while typing: spaces and characters Git forbids become '-'. Letter case is kept. */
 export function branchifyLive(input: string): string {
   return input
-    .toLowerCase()
     .replace(/[\s~^:?*[\]\\\x00-\x1f\x7f]+/g, '-')
     .replace(/@\{/g, '-')
     .replace(/\.{2,}/g, '.')

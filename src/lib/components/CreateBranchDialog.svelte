@@ -8,7 +8,8 @@
   let start = (app.dialogArg as string | null) ?? null;
   let raw = $state('');
   let finalName = $derived(branchifyFinal(raw));
-  let exists = $derived(app.branches.some((b) => !b.remote && b.name === finalName));
+  // Case-insensitive: on Windows and macOS `Task-1` and `task-1` would clash on disk.
+  let exists = $derived(app.branches.some((b) => !b.remote && b.name.toLowerCase() === finalName.toLowerCase()));
   let based = $derived(start ? (start.length === 40 ? start.slice(0, 7) : start) : (app.status?.branch ?? 'HEAD'));
 
   function oninput(e: Event) {
