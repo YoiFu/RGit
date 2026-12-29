@@ -689,10 +689,12 @@ class AppState {
     await this.refreshStatus();
   }
 
-  async ignore(pattern: string) {
+  async ignore(...patterns: string[]) {
     const path = this.path;
-    if (!path) return;
-    await this.run('ignore', () => api.gitignoreAdd(path, pattern));
+    if (!path || !patterns.length) return;
+    await this.run('ignore', async () => {
+      for (const p of patterns) await api.gitignoreAdd(path, p);
+    });
     await this.refreshStatus();
   }
 

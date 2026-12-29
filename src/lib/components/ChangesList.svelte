@@ -45,6 +45,57 @@
   let stageable = $derived(unstaged.filter((f) => f.kind !== 'conflicted'));
 
   const isSel = (e: Entry) => app.selectedFile === e.f.path && app.selectedStaged === e.staged;
+  const keyOf = (e: Entry) => `${e.staged ? 's' : 'u'}:${e.f.path}`;
+
+  // Multi-selection: Shift+click selects a range, Ctrl/Cmd+click adds or removes one file.
+  // The diff keeps showing the file clicked last. Empty = only the single selected file.
+  let picked: Set<string> = $state(new Set());
+  let anchor: string | null = $state(null);
+  /** Selected rows that are still visible, in display order. */
+  let multi = $derived(picked.size > 1 ? entries.filter((e) => picked.has(keyOf(e))) : []);
+  const isPicked = (e: Entry) => (multi.length ? picked.has(keyOf(e)) : isSel(e));
+
+  function clearMulti() {
+    if (picked.size) picked = new Set();
+  }
+
+  function selectRange(to: Entry) {
+    const keys = entries.map(keyOf);
+    const from = anchor ?? keys[entries.findIndex(isSel)] ?? keyOf(to);
+    let a = keys.indexOf(from);
+    const b = keys.indexOf(keyOf(to));
+    if (a < 0) a = b;
+    picked = new Set(keys.slice(Math.min(a, b), Math.max(a, b) + 1));
+    anchor = keys[a];
+    app.select(to.f.path, to.staged);
+  }
+
+  function onclick(ev: MouseEvent, e: Entry) {
+    if (ev.shiftKey) {
+      ev.preventDefault();
+      selectRange(e);
+      return;
+    }
+    if (isMac ? ev.metaKey : ev.ctrlKey) {
+      const next = new Set(picked.size ? picked : entries.filter(isSel).map(keyOf));
+      const k = keyOf(e);
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      picked = next;
+      anchor = k;
+      app.select(e.f.path, e.staged);
+      return;
+    }
+    clearMulti();
+    anchor = keyOf(e);
+    app.select(e.f.path, e.staged);
+  }
+
+  // Forget picks that are no longer listed (staged, discarded, filtered out).
+  $effect(() => {
+    const keys = new Set(entries.map(keyOf));
+    if ([...picked].some((k) => !keys.has(k))) picked = new Set([...picked].filter((k) => keys.has(k)));
+  });
 
   // Keep the diff on a file the filter shows.
   $effect(() => {
@@ -58,7 +109,40 @@
     else app.stage([e.f]);
   }
 
+  /** Context menu for several files: only actions that work on many files at once. */
+  function multiMenu(ev: MouseEvent, list: Entry[]) {
+    const toStage = list.filter((e) => !e.staged && e.f.kind !== 'conflicted').map((e) => e.f);
+    const toUnstage = list.filter((e) => e.staged).map((e) => e.f);
+    const unstagedOnly = list.every((e) => !e.staged);
+    const files = [...new Map(list.map((e) => [e.f.path, e.f])).values()];
+    const allUntracked = list.every((e) => e.f.kind === 'untracked');
+    const n = list.length;
+    const done = () => clearMulti();
+    app.openMenu(ev, [
+      { label: t('changes.stageN', { n: toStage.length }), action: () => app.stage(toStage).then(done), disabled: !toStage.length },
+      { label: t('changes.unstageN', { n: toUnstage.length }), action: () => app.unstage(toUnstage).then(done), disabled: !toUnstage.length },
+      { separator: true },
+      unstagedOnly
+        ? { label: t('changes.discardUnstagedN', { n }), danger: true, action: () => app.discardUnstaged(files.filter((f) => f.kind !== 'conflicted')).then(done) }
+        : { label: t('changes.discardN', { n: files.length }), danger: true, action: () => app.discard(files).then(done) },
+      { separator: true },
+      { label: t('changes.ignoreN', { n }), action: () => app.ignore(...files.map((f) => '/' + f.path)).then(done), disabled: !allUntracked },
+      { label: t('changes.ignoreExtAny'), disabled: true },
+      { label: t('changes.ignoreFolderAny'), disabled: true },
+      { separator: true },
+      // One-file actions.
+      { label: t('blame.open'), disabled: true },
+      { label: t('changes.copyPath'), disabled: true },
+      { label: isMac ? t('common.revealMac') : t('common.reveal'), disabled: true },
+      { label: t('common.openEditor'), disabled: true },
+    ]);
+  }
+
   function menu(ev: MouseEvent, e: Entry) {
+    // Right-click inside the multi-selection acts on all of it; elsewhere it selects that one file.
+    if (multi.length && picked.has(keyOf(e))) return multiMenu(ev, multi);
+    clearMulti();
+    anchor = keyOf(e);
     const f = e.f;
     app.select(f.path, e.staged);
     const name = basename(f.path);
@@ -102,15 +186,36 @@
   }
 
   function onkeydown(ev: KeyboardEvent) {
+    if (ev.key === 'Escape' && multi.length) {
+      ev.stopPropagation();
+      clearMulti();
+      return;
+    }
+    if (ev.key.toLowerCase() === 'a' && (isMac ? ev.metaKey : ev.ctrlKey) && entries.length) {
+      ev.preventDefault();
+      picked = new Set(entries.map(keyOf));
+      return;
+    }
     if (!['ArrowDown', 'ArrowUp', ' ', 'Enter'].includes(ev.key)) return;
     ev.preventDefault();
     const i = entries.findIndex(isSel);
     if (ev.key === ' ' || ev.key === 'Enter') {
-      if (entries[i]) toggle(entries[i]);
+      if (multi.length) {
+        // Same as the +/− buttons, for every selected file: stage the unstaged ones, else unstage.
+        const toStage = multi.filter((e) => !e.staged && e.f.kind !== 'conflicted').map((e) => e.f);
+        if (toStage.length) app.stage(toStage).then(clearMulti);
+        else app.unstage(multi.filter((e) => e.staged).map((e) => e.f)).then(clearMulti);
+      } else if (entries[i]) toggle(entries[i]);
       return;
     }
     const next = entries[Math.max(0, Math.min(entries.length - 1, i + (ev.key === 'ArrowDown' ? 1 : -1)))];
-    if (next) app.select(next.f.path, next.staged);
+    if (!next) return;
+    if (ev.shiftKey) selectRange(next);
+    else {
+      clearMulti();
+      anchor = keyOf(next);
+      app.select(next.f.path, next.staged);
+    }
   }
 
   async function markResolved(f: FileChange) {
@@ -126,11 +231,13 @@
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div
     class="list-item file"
-    class:selected={isSel(e)}
+    class:selected={isPicked(e)}
+    class:current={multi.length > 0 && isSel(e)}
     role="option"
-    aria-selected={isSel(e)}
+    aria-selected={isPicked(e)}
     tabindex="-1"
-    onclick={() => app.select(f.path, e.staged)}
+    onmousedown={(ev) => ev.shiftKey && ev.preventDefault()}
+    onclick={(ev) => onclick(ev, e)}
     ondblclick={() => toggle(e)}
     oncontextmenu={(ev) => menu(ev, e)}
     title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}>
@@ -154,7 +261,10 @@
 
 <div class="changes">
   <div class="header row">
-    <span class="grow muted">{t('changes.count', { n: app.files.length })}</span>
+    <span class="grow muted">
+      {#if multi.length}{t('changes.selectedN', { n: multi.length })}{:else}{t('changes.count', { n: app.files.length })}{/if}
+    </span>
+    {#if multi.length}<button class="btn ghost sm" onclick={clearMulti}>{t('changes.clearSelection')}</button>{/if}
     <button class="icon-btn" data-tour="changes-more" onclick={headerMenu} aria-label="More"><Icon name="more" /></button>
   </div>
   {#if total}
@@ -347,6 +457,9 @@
   .file:hover .move,
   .file.selected .move {
     opacity: 1;
+  }
+  .file.current {
+    box-shadow: inset 2px 0 0 var(--accent);
   }
   .move:hover {
     background: var(--selection);
