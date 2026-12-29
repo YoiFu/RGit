@@ -8,7 +8,7 @@
   let conflicted = $derived(app.files.filter((f) => f.kind === 'conflicted').length);
   let show = $derived(!!st && (st.state !== 'clean' || conflicted > 0));
 
-  async function op(kind: 'abort' | 'continue') {
+  async function op(kind: 'abort' | 'continue' | 'skip') {
     const path = app.path;
     if (!path) return;
     await app.run(kind, () => api.conflictOp(path, kind));
@@ -25,6 +25,9 @@
     </div>
     {#if st.state !== 'clean'}
       <button class="btn sm" onclick={() => op('abort')}>{t('conflict.abort')}</button>
+      {#if st.state === 'rebase' || st.state === 'cherry-pick' || st.state === 'revert'}
+        <button class="btn sm" onclick={() => op('skip')}>{t('conflict.skip')}</button>
+      {/if}
       <button class="btn sm primary" disabled={conflicted > 0} onclick={() => op('continue')}>{t('conflict.continue')}</button>
     {/if}
   </div>

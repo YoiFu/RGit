@@ -30,6 +30,7 @@
         { label: t('sync.pullMerge'), run: () => app.pull('merge') },
         { label: t('sync.syncPush'), hint: 'Ctrl+Shift+S', run: () => app.sync(true) },
         { label: t('onto.menu'), keywords: 'rebase onto target base', run: () => app.openRebaseOnto() },
+        { label: t('merge.menu'), hint: 'Ctrl+Shift+M', keywords: 'merge branch', run: () => app.openMerge() },
         { label: t('onto.forcePushMenu'), keywords: 'force push lease', run: () => app.forcePush() },
         { label: mrWord(forge.remote?.kind).create, hint: 'Ctrl+M', keywords: 'merge pull request mr pr', run: () => forge.activate(true) },
         { label: t('cmd.newBranch'), hint: 'Ctrl+Shift+N', run: () => app.openCreateBranch() },

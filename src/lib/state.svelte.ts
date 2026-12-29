@@ -3,6 +3,8 @@ import { SvelteSet } from 'svelte/reactivity';
 import {
   api,
   type BranchInfo,
+  type CommitInfo,
+  type MergeMode,
   type DiffLine,
   type FileChange,
   type ForgeUser,
@@ -76,6 +78,8 @@ export interface Config {  repos: RepoInfo[];
   mrOpenAfterCreate: boolean;
   mrDeleteSource: boolean;
   mrSquash: boolean;
+  /** Last choice in the Merge popup. */
+  mergeMode: MergeMode;
 }
 
 export interface ForgeAccountInfo {
@@ -101,6 +105,22 @@ export interface SyncArg {
 }
 
 /** git's wording when a push is refused because the remote has commits we don't. */
+/** Cherry-pick (commits from another branch) or revert (one commit of this branch). */
+export interface PickArg {
+  mode: 'cherry-pick' | 'revert';
+  commits: CommitInfo[];
+}
+
+export interface MergeArg {
+  branch: string | null;
+}
+
+/** Edit the commits after `base` (null = from the first commit). */
+export interface EditCommitsArg {
+  base: string | null;
+  baseLabel: string;
+}
+
 export interface RebaseOntoArg {
   onto: string | null;
 }
@@ -148,6 +168,7 @@ export function defaultConfig(): Config {
     mrOpenAfterCreate: true,
     mrDeleteSource: true,
     mrSquash: false,
+    mergeMode: 'no-ff',
   };
 }
 
@@ -164,6 +185,7 @@ interface Toast {
   id: number;
   kind: 'error' | 'info' | 'success';
   text: string;
+  action?: { label: string; run: () => void };
 }
 
 interface ConfirmState {
@@ -196,6 +218,9 @@ export type Dialog =
   | 'sync'
   | 'mergeRequest'
   | 'rebaseOnto'
+  | 'pick'
+  | 'merge'
+  | 'editCommits'
   | null;
 
 export interface ApplyPatchArg {
@@ -359,9 +384,9 @@ class AppState {
 
   // ---------- feedback ----------
 
-  toast(text: string, kind: Toast['kind'] = 'info', ms = 4000) {
+  toast(text: string, kind: Toast['kind'] = 'info', ms = 4000, action?: Toast['action']) {
     const id = ++toastId;
-    this.toasts.push({ id, kind, text });
+    this.toasts.push({ id, kind, text, action });
     if (ms > 0) setTimeout(() => this.dismiss(id), ms);
   }
 
@@ -564,6 +589,58 @@ class AppState {
       return;
     }
     await this.runSync(push);
+  }
+
+  openPick(mode: PickArg['mode'], commits: CommitInfo[]) {
+    if (!commits.length || !this.status || this.status.state !== 'clean') return;
+    this.dialogArg = { mode, commits } satisfies PickArg;
+    this.dialog = 'pick';
+  }
+
+  openMerge(branch: string | null = null) {
+    if (!this.status?.branch || this.status.state !== 'clean') return;
+    this.dialogArg = { branch } satisfies MergeArg;
+    this.dialog = 'merge';
+  }
+
+  openEditCommits(base: string | null, baseLabel: string) {
+    if (!this.status?.branch || this.status.state !== 'clean') return;
+    this.dialogArg = { base, baseLabel } satisfies EditCommitsArg;
+    this.dialog = 'editCommits';
+  }
+
+  /**
+   * Runs an operation that moves HEAD, then shows `done` with an Undo button that puts the
+   * branch back where it was (reset --keep: uncommitted changes are kept, never thrown away).
+   * Returns false when it failed or stopped on a conflict (the conflict banner takes over).
+   */
+  async rewrite(label: string, fn: () => Promise<unknown>, done: string): Promise<boolean> {
+    const path = this.path;
+    const before = this.status?.headId;
+    if (!path || !before) return false;
+    const err = await this.attempt(label, fn);
+    await this.refreshAll();
+    if (err === 'busy') return false;
+    if (err) {
+      if (this.status && (this.status.state !== 'clean' || this.files.some((f) => f.kind === 'conflicted'))) {
+        this.toast(t('rewrite.paused'), 'error', 9000);
+      } else this.error(err);
+      return false;
+    }
+    const after = this.status?.headId;
+    if (after && after !== before) {
+      this.toast(done, 'success', 12000, { label: t('rewrite.undo'), run: () => this.undoTo(path, before, after) });
+    }
+    return true;
+  }
+
+  private async undoTo(path: string, before: string, after: string) {
+    if (this.path !== path || this.status?.headId !== after) {
+      this.toast(t('rewrite.undoGone'), 'error', 6000);
+      return;
+    }
+    await this.run('reset', () => api.reset(path, before, 'keep'));
+    await this.refreshAll();
   }
 
   /** Opens "Rebase onto another branch", optionally with the new base already chosen. */

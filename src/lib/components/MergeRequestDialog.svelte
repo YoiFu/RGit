@@ -367,6 +367,11 @@
         <span><b>{info.ahead ?? 0}</b> {t('mr.commits')}</span>
         <span><b>{info.files ?? 0}</b> {t('mr.filesChanged')}</span>
         <span class="ok">+{info.insertions ?? 0}</span><span class="bad">−{info.deletions ?? 0}</span>
+        {#if (info.ahead ?? 0) > 1 && remote}
+          <button class="linkbtn" onclick={() => app.openEditCommits(`${remote!.remote}/${target.trim()}`, `${remote!.remote}/${target.trim()}`)}>
+            {t('edit.cleanUp', { n: info.ahead ?? 0 })}
+          </button>
+        {/if}
       {:else if target.trim()}
         <span class="muted">{t('mr.targetUnknown', { remote: remote?.remote ?? 'origin', target: target.trim() })}</span>
       {/if}

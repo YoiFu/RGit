@@ -106,6 +106,22 @@ export interface FileDiff {
   hunks: DiffHunk[];
 }
 
+export interface Prediction {
+  status: 'clean' | 'conflicts' | 'unknown' | 'nothing';
+  files: string[];
+  commits: number;
+  fastForward: boolean;
+}
+
+export type MergeMode = 'no-ff' | 'ff' | 'squash';
+export type EditAction = 'pick' | 'reword' | 'squash' | 'fixup' | 'drop';
+
+export interface EditStep {
+  action: EditAction;
+  id: string;
+  message: string | null;
+}
+
 export interface MrText {
   title: string;
   description: string;
@@ -306,7 +322,7 @@ export const api = {
   discardWorktree: (path: string, files: FileRef[]) => invoke<void>('discard_worktree', { path, files }),
   discard: (path: string, files: FileRef[]) => invoke<void>('discard', { path, files }),
   undoCommit: (path: string) => invoke<string>('undo_commit', { path }),
-  reset: (path: string, target: string, mode: 'soft' | 'mixed' | 'hard') =>
+  reset: (path: string, target: string, mode: 'soft' | 'mixed' | 'hard' | 'keep') =>
     invoke<void>('reset', { path, target, mode }),
   stagePaths: (path: string, paths: string[]) => invoke<void>('stage_paths', { path, paths }),
   gitignoreAdd: (path: string, pattern: string) => invoke<void>('gitignore_add', { path, pattern }),
@@ -349,7 +365,20 @@ export const api = {
   stashList: (path: string) => invoke<StashInfo[]>('stash_list', { path }),
   stashOp: (path: string, op: 'push' | 'apply' | 'pop' | 'drop', index: number, message: string | null) =>
     invoke<void>('stash_op', { path, op, index, message }),
-  conflictOp: (path: string, op: 'abort' | 'continue') => invoke<void>('conflict_op', { path, op }),
+  conflictOp: (path: string, op: 'abort' | 'continue' | 'skip') => invoke<void>('conflict_op', { path, op }),
+  predictMerge: (path: string, branch: string) => invoke<Prediction>('predict_merge', { path, branch }),
+  predictPick: (path: string, commits: string[]) => invoke<Prediction[]>('predict_pick', { path, commits }),
+  predictRevert: (path: string, commit: string, mainline: number | null) => invoke<Prediction>('predict_revert', { path, commit, mainline }),
+  inHead: (path: string, commit: string) => invoke<boolean>('in_head', { path, commit }),
+  cherryPick: (path: string, commits: string[], commit: boolean, recordOrigin: boolean) =>
+    invoke<void>('cherry_pick', { path, commits, commit, recordOrigin }),
+  revertCommit: (path: string, commit: string, mainline: number | null, doCommit: boolean) =>
+    invoke<void>('revert_commit', { path, commit, mainline, doCommit }),
+  mergeBranch: (path: string, branch: string, mode: MergeMode, message: string) =>
+    invoke<void>('merge_branch', { path, branch, mode, message }),
+  checkoutDetached: (path: string, commit: string) => invoke<void>('checkout_detached', { path, commit }),
+  editCommits: (path: string, base: string | null, steps: EditStep[], autostash: boolean) =>
+    invoke<void>('edit_commits', { path, base, steps, autostash }),
   blame: (path: string, file: string, rev: string | null, detectMoves: boolean) =>
     invoke<BlameResult>('blame', { path, file, rev, detectMoves }),
   worktreeList: (path: string, changes: boolean) => invoke<WorktreeInfo[]>('worktree_list', { path, changes }),

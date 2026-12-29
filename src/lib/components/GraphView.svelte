@@ -39,7 +39,7 @@
 {#snippet row(c: CommitInfo, i: number)}
   {@const g = graph?.rows[i]}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="grow-row" class:selected={history.selected === c.id} onclick={() => (history.selected = c.id)} oncontextmenu={(e) => commitMenu(e, c)}>
+  <div class="grow-row" class:selected={history.isPicked(c.id)} onclick={(e) => history.click(e, c.id)} oncontextmenu={(e) => commitMenu(e, c)}>
     {#if g}
       <svg width={gw} height={ROW} class="lanes">
         {#each g.segs as s, si (si)}

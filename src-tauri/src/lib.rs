@@ -4,6 +4,7 @@ mod git_cli;
 mod ops;
 mod patch;
 mod repo;
+mod rewrite;
 mod system;
 mod update;
 mod worktree;
@@ -323,6 +324,51 @@ async fn mr_text(path: String, base: Option<String>) -> Result<Option<ops::MrTex
 }
 
 #[tauri::command]
+async fn predict_merge(path: String, branch: String) -> Result<rewrite::Prediction, String> {
+    blocking(move || rewrite::predict_merge(&path, &branch)).await
+}
+
+#[tauri::command]
+async fn predict_pick(path: String, commits: Vec<String>) -> Result<Vec<rewrite::Prediction>, String> {
+    blocking(move || rewrite::predict_pick(&path, commits)).await
+}
+
+#[tauri::command]
+async fn predict_revert(path: String, commit: String, mainline: Option<u32>) -> Result<rewrite::Prediction, String> {
+    blocking(move || rewrite::predict_revert(&path, &commit, mainline)).await
+}
+
+#[tauri::command]
+async fn in_head(path: String, commit: String) -> Result<bool, String> {
+    blocking(move || rewrite::in_head(&path, &commit)).await
+}
+
+#[tauri::command]
+async fn cherry_pick(path: String, commits: Vec<String>, commit: bool, record_origin: bool) -> Result<(), String> {
+    blocking(move || rewrite::cherry_pick(&path, commits, commit, record_origin)).await
+}
+
+#[tauri::command]
+async fn revert_commit(path: String, commit: String, mainline: Option<u32>, do_commit: bool) -> Result<(), String> {
+    blocking(move || rewrite::revert(&path, &commit, mainline, do_commit)).await
+}
+
+#[tauri::command]
+async fn merge_branch(path: String, branch: String, mode: String, message: String) -> Result<(), String> {
+    blocking(move || rewrite::merge(&path, &branch, &mode, &message)).await
+}
+
+#[tauri::command]
+async fn checkout_detached(path: String, commit: String) -> Result<(), String> {
+    blocking(move || rewrite::checkout_detached(&path, &commit)).await
+}
+
+#[tauri::command]
+async fn edit_commits(path: String, base: Option<String>, steps: Vec<rewrite::Step>, autostash: bool) -> Result<(), String> {
+    blocking(move || rewrite::edit_commits(&path, base, steps, autostash)).await
+}
+
+#[tauri::command]
 async fn guess_base(path: String, remote: String, exclude: Vec<String>) -> Result<Option<String>, String> {
     blocking(move || ops::guess_base(&path, &remote, exclude)).await
 }
@@ -515,6 +561,15 @@ pub fn run() {
             forge_retarget_mr,
             rebase_onto,
             guess_base,
+            predict_merge,
+            predict_pick,
+            predict_revert,
+            in_head,
+            cherry_pick,
+            revert_commit,
+            merge_branch,
+            checkout_detached,
+            edit_commits,
             mr_text,
             forge_check_reviewer,
             config_load,

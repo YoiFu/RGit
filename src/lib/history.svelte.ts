@@ -13,9 +13,26 @@ class HistoryState {
   done = $state(false);
   selected: string | null = $state(null);
   hidden = new SvelteSet<string>();
+  /** Commits picked with Ctrl/Cmd+click (for cherry-picking several at once). */
+  picked = new SvelteSet<string>();
   scrollTo: number | null = $state(null);
   private offset = 0;
   private token = 0;
+
+  /** Row click: Ctrl/Cmd adds or removes the commit from the picked set, a plain click clears it. */
+  click(e: MouseEvent, id: string) {
+    const isMac = navigator.platform.toLowerCase().includes('mac');
+    if (isMac ? e.metaKey : e.ctrlKey) {
+      if (!this.picked.size && this.selected && this.selected !== id) this.picked.add(this.selected);
+      if (this.picked.has(id)) this.picked.delete(id);
+      else this.picked.add(id);
+    } else this.picked.clear();
+    this.selected = id;
+  }
+
+  isPicked(id: string) {
+    return this.picked.size > 1 ? this.picked.has(id) : this.selected === id;
+  }
 
   get filter() {
     return parseSearch(app.historyFilter);

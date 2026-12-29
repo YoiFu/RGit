@@ -8,6 +8,9 @@
     <div class="toast {toast.kind}" role="status">
       <Icon name={toast.kind === 'error' ? 'alert' : 'check'} />
       <pre>{toast.text}</pre>
+      {#if toast.action}
+        <button class="btn sm" onclick={() => (app.dismiss(toast.id), toast.action!.run())}>{toast.action.label}</button>
+      {/if}
       <button class="icon-btn" onclick={() => app.dismiss(toast.id)} aria-label="Dismiss"><Icon name="x" size={14} /></button>
     </div>
   {/each}

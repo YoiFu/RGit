@@ -16,6 +16,9 @@
   import SyncDialog from '$lib/components/SyncDialog.svelte';
   import MergeRequestDialog from '$lib/components/MergeRequestDialog.svelte';
   import RebaseOntoDialog from '$lib/components/RebaseOntoDialog.svelte';
+  import PickDialog from '$lib/components/PickDialog.svelte';
+  import MergeDialog from '$lib/components/MergeDialog.svelte';
+  import EditCommitsDialog from '$lib/components/EditCommitsDialog.svelte';
   import { forge } from '$lib/forge.svelte';
   import ContextMenu from '$lib/components/ContextMenu.svelte';
   import Toasts from '$lib/components/Toasts.svelte';
@@ -184,6 +187,7 @@
     else if (key === 'p' && e.shiftKey) (handled(), app.pull());
     else if (key === 's' && e.shiftKey) (handled(), app.sync(true));
     else if (key === 'm' && !e.shiftKey) (handled(), forge.activate());
+    else if (key === 'm' && e.shiftKey) (handled(), app.openMerge());
     else if (key === 'p') (handled(), app.push());
     else if (key === 'a' && e.shiftKey) (handled(), app.openInEditor());
     else if (key === 'f' && e.shiftKey) (handled(), app.reveal());
@@ -285,6 +289,9 @@
 {#if app.dialog === 'sync'}<SyncDialog />{/if}
 {#if app.dialog === 'mergeRequest'}<MergeRequestDialog />{/if}
 {#if app.dialog === 'rebaseOnto'}<RebaseOntoDialog />{/if}
+{#if app.dialog === 'pick'}<PickDialog />{/if}
+{#if app.dialog === 'merge'}<MergeDialog />{/if}
+{#if app.dialog === 'editCommits'}<EditCommitsDialog />{/if}
 {#if dragging && (!app.dialog || app.dialog === 'applyPatch')}
   <div class="drop">
     <div class="drop-box">

@@ -257,6 +257,8 @@ pub fn reset(path: &str, target: &str, mode: &str) -> Result<(), String> {
         "soft" => "--soft",
         "mixed" => "--mixed",
         "hard" => "--hard",
+        // Like hard, but refuses instead of throwing away uncommitted changes (used by Undo).
+        "keep" => "--keep",
         _ => return Err(format!("Unknown reset mode '{mode}'")),
     };
     if target.is_empty() || !target.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -650,6 +652,7 @@ pub fn conflict_op(path: &str, op: &str) -> Result<(), String> {
                 run(dir, ["-c", "core.editor=true", cmd, "--continue"]).map(|_| ())
             }
         }
+        "skip" if cmd != "merge" => run(dir, ["-c", "core.editor=true", cmd, "--skip"]).map(|_| ()),
         _ => Err(format!("Unknown operation {op}")),
     }
 }

@@ -65,6 +65,34 @@ where
     finish(git(Some(dir)).env("GIT_LITERAL_PATHSPECS", "0").args(args))
 }
 
+/// Like `run`, with extra environment variables (e.g. GIT_SEQUENCE_EDITOR).
+pub fn run_env<I, S>(dir: &Path, envs: &[(&str, &str)], args: I) -> Result<String, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    let mut cmd = git(Some(dir));
+    for (k, v) in envs {
+        cmd.env(k, v);
+    }
+    finish(cmd.args(args))
+}
+
+/// Runs git and returns (exit code, stdout, stderr) without treating a non-zero exit as an error.
+/// For commands whose exit code carries meaning (merge-tree: 1 = conflicts).
+pub fn run_code<I, S>(dir: &Path, args: I) -> Result<(i32, String, String), String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    let out = git(Some(dir)).args(args).output().map_err(spawn_err)?;
+    Ok((
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    ))
+}
+
 fn finish(cmd: &mut Command) -> Result<String, String> {
     let out = cmd.output().map_err(spawn_err)?;
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();

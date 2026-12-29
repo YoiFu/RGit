@@ -58,7 +58,7 @@
 
 {#snippet commitRow(c: CommitInfo)}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="list-item crow" class:selected={history.selected === c.id} onclick={() => (history.selected = c.id)} oncontextmenu={(e) => commitMenu(e, c)}>
+  <div class="list-item crow" class:selected={history.isPicked(c.id)} onclick={(e) => history.click(e, c.id)} oncontextmenu={(e) => commitMenu(e, c)}>
     <div class="grow c">
       <div class="ellipsis summary">{c.summary}</div>
       <div class="row meta">

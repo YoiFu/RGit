@@ -34,6 +34,11 @@
       },
       { label: t('branch.createFrom'), action: () => app.openCreateBranch(b.name) },
       {
+        label: t('merge.branchMenu', { branch: b.name, current: app.status?.branch ?? '' }),
+        disabled: b.current || !app.status?.branch || app.status.state !== 'clean',
+        action: () => app.openMerge(b.name),
+      },
+      {
         label: t('onto.branchMenu', { branch: app.status?.branch ?? '', onto: b.name }),
         disabled: b.current || !app.status?.branch || app.status.state !== 'clean',
         action: () => app.openRebaseOnto(b.name),

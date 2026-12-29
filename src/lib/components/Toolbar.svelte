@@ -76,6 +76,7 @@
       { separator: true },
       { label: t('sync.syncPush'), action: () => app.sync(true), disabled: !st?.hasRemote || !st?.branch },
       { label: t('onto.menu'), action: () => app.openRebaseOnto(), disabled: !st?.branch || st.state !== 'clean' },
+      { label: t('merge.menu'), action: () => app.openMerge(), disabled: !st?.branch || st.state !== 'clean' },
       { separator: true },
       { label: t('sync.defaultStrategy'), action: () => app.openSettings('general') },
     ]);
