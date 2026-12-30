@@ -1,4 +1,5 @@
 import { listen } from '@tauri-apps/api/event';
+import { DEFAULT_EVENTS, defaultMrWatch, type MrWatchConfig } from './mrwatch-config';
 import { SvelteSet } from 'svelte/reactivity';
 import {
   api,
@@ -80,6 +81,8 @@ export interface Config {  repos: RepoInfo[];
   mrSquash: boolean;
   /** Last choice in the Merge popup. */
   mergeMode: MergeMode;
+  /** Checking my merge requests for news. */
+  mrWatch: MrWatchConfig;
 }
 
 export interface ForgeAccountInfo {
@@ -169,6 +172,7 @@ export function defaultConfig(): Config {
     mrDeleteSource: true,
     mrSquash: false,
     mergeMode: 'no-ff',
+    mrWatch: defaultMrWatch(),
   };
 }
 
@@ -293,7 +297,7 @@ class AppState {
 
   toasts: Toast[] = $state([]);
   menu: { x: number; y: number; items: MenuItem[] } | null = $state(null);
-  popover: 'repo' | 'branch' | 'help' | null = $state(null);
+  popover: 'repo' | 'branch' | 'help' | 'mrs' | null = $state(null);
   dialog: Dialog = $state(null);
   dialogArg: unknown = $state(null);
   confirmState: ConfirmState | null = $state(null);
@@ -359,6 +363,8 @@ class AppState {
     try {
       const saved = (await api.configLoad()) as Partial<Config> | null;
       if (saved && typeof saved === 'object') this.config = { ...defaultConfig(), ...saved };
+      const w = this.config.mrWatch;
+      this.config.mrWatch = { ...defaultMrWatch(), ...w, events: { ...DEFAULT_EVENTS, ...w?.events } };
     } catch (e) {
       this.configLocked = true;
       this.error(e);

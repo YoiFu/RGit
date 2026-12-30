@@ -10,6 +10,7 @@
   import AccountsSettings from './AccountsSettings.svelte';
   import { tour, TOURS, type TourId } from '$lib/tour.svelte';
   import { updater, formatSize } from '$lib/update.svelte';
+  import { mrWatch, MR_EVENTS } from '$lib/mrwatch.svelte';
 
   function noteLines(notes: string) {
     return notes
@@ -19,7 +20,7 @@
   }
 
   const isMac = navigator.platform.toLowerCase().includes('mac');
-  const TABS = ['appearance', 'themes', 'general', 'repository', 'accounts', 'guides', 'updates'] as const;
+  const TABS = ['appearance', 'themes', 'general', 'repository', 'accounts', 'mrs', 'guides', 'updates'] as const;
   type Tab = (typeof TABS)[number];
   // dialogArg may still hold another dialog's argument when Settings is opened without one.
   let tab: Tab = $state(TABS.includes(app.dialogArg as Tab) ? (app.dialogArg as Tab) : 'appearance');
@@ -157,6 +158,7 @@
       <button class:on={tab === 'general'} onclick={() => (tab = 'general')}><Icon name="code" size={14} />{t('settings.general')}</button>
       <button class:on={tab === 'repository'} disabled={!app.repo} onclick={() => (tab = 'repository')}><Icon name="repo" size={14} />{t('settings.repository')}</button>
       <button class:on={tab === 'accounts'} onclick={() => (tab = 'accounts')}><Icon name="users" size={14} />{t('settings.accounts')}</button>
+      <button class:on={tab === 'mrs'} onclick={() => (tab = 'mrs')}><Icon name="pr" size={14} />{t('mrw.title')}</button>
       <button class:on={tab === 'guides'} onclick={() => (tab = 'guides')}><Icon name="help" size={14} />{t('tour.guides')}</button>
       <button class:on={tab === 'updates'} class:dot={updater.hasUpdate} onclick={() => (tab = 'updates')}><Icon name="down" size={14} />{t('settings.updates')}</button>
     </nav>
@@ -378,6 +380,53 @@
             <Icon name="refresh" size={13} class={updater.status === 'checking' ? 'spin' : ''} />{updater.status === 'checking' ? t('update.checking') : t('update.check')}
           </button>
         </div>
+      {:else if tab === 'mrs'}
+        {@const w = app.config.mrWatch}
+        {#if import.meta.env.DEV}
+          <div class="demo-note">
+            <label class="row check col0">
+              <input type="checkbox" checked={mrWatch.demo} onchange={(e) => mrWatch.setDemo(e.currentTarget.checked)} />
+              <span class="col0"><b>{t('mrw.demoTitle')}</b><span class="muted small">{t('mrw.demoText')}</span></span>
+            </label>
+            {#if mrWatch.demo}
+              <button class="btn sm" disabled={!w.enabled || mrWatch.checking} onclick={() => mrWatch.check()}><Icon name="message" size={13} />{t('mrw.simulate')}</button>
+              <button class="btn sm ghost" disabled={!w.enabled} onclick={() => mrWatch.resetDemo()}>{t('mrw.resetDemo')}</button>
+            {/if}
+          </div>
+        {/if}
+        {#if !mrWatch.accounts.length}
+          <div class="row"><span class="muted small" style="flex:1">{t('mrw.noAccountText')}</span><button class="btn sm" onclick={() => (tab = 'accounts')}>{t('mrw.connect')}</button></div>
+        {/if}
+        {#each Object.entries(mrWatch.errors) as [host, err] (host)}
+          <div class="muted small" style="color:var(--danger)">{host}: {err}</div>
+        {/each}
+        <label class="row check">
+          <input type="checkbox" checked={w.enabled} onchange={(e) => { app.config.mrWatch = { ...w, enabled: e.currentTarget.checked }; if (e.currentTarget.checked) mrWatch.check(); }} />
+          <span class="col0"><b>{t('mrw.enable')}</b><span class="muted small">{t('mrw.enableHint')}</span></span>
+        </label>
+        <label class="field"><span>{t('mrw.every')}</span>
+          <select value={w.minutes} disabled={!w.enabled} onchange={(e) => (app.config.mrWatch = { ...w, minutes: Number(e.currentTarget.value) })}>
+            {#each [1, 2, 5, 10] as m (m)}<option value={m}>{t('mrw.minutes', { n: m })}</option>{/each}
+          </select>
+        </label>
+        <div class="field"><span>{t('mrw.dotWhen')}</span>
+          <div class="evlist">
+            {#each MR_EVENTS as ev (ev)}
+              <label class="row check ev">
+                <input type="checkbox" disabled={!w.enabled} checked={w.events[ev]} onchange={(e) => (app.config.mrWatch = { ...w, events: { ...w.events, [ev]: e.currentTarget.checked } })} />
+                <span class="col0">{t(`mrw.ev.${ev}`)}{#if ev === 'comment'}<span class="muted small">{t('mrw.ev.commentHint')}</span>{/if}</span>
+              </label>
+            {/each}
+          </div>
+          <small class="muted">{t('mrw.dotHint')}</small>
+        </div>
+        <div class="field"><span>{t('mrw.mutedTitle')}</span>
+          {#each w.muted as key (key)}
+            <div class="row muted-row"><span class="ellipsis" style="flex:1">{mrWatch.title(key)}</span><button class="btn sm" onclick={() => mrWatch.toggleMute(key)}>{t('mrw.unmute')}</button></div>
+          {:else}
+            <small class="muted">{t('mrw.mutedNone')}</small>
+          {/each}
+        </div>
       {:else if tab === 'guides'}
         <div class="muted small-hint">{t('tour.guidesHint')}</div>
         {#each TOURS as d (d.id)}
@@ -539,6 +588,34 @@
   .seg button.on {
     background: var(--selection);
     color: var(--text);
+  }
+  .demo-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+    background: color-mix(in srgb, var(--warning) 9%, var(--surface));
+  }
+  .demo-note .col0 {
+    flex: 1;
+  }
+  .evlist {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .ev {
+    padding: 7px 10px;
+    border-top: 1px solid var(--border);
+  }
+  .ev:first-child {
+    border-top: none;
+  }
+  .muted-row {
+    padding: 4px 0;
   }
   .bg-section {
     display: flex;

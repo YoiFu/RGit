@@ -7,6 +7,7 @@ mod repo;
 mod rewrite;
 mod system;
 mod update;
+mod watch;
 mod worktree;
 
 // Only registered in release builds (see `run`).
@@ -374,6 +375,11 @@ async fn guess_base(path: String, remote: String, exclude: Vec<String>) -> Resul
 }
 
 #[tauri::command]
+async fn forge_watch(target: forge::ForgeTarget, since: Option<String>) -> Result<watch::WatchResult, String> {
+    watch::watch(target, since).await
+}
+
+#[tauri::command]
 async fn forge_retarget_mr(target: forge::ForgeTarget, number: u64, branch: String) -> Result<forge::MrInfo, String> {
     forge::retarget_mr(target, number, branch).await
 }
@@ -559,6 +565,7 @@ pub fn run() {
             forge_open_mr,
             forge_create_mr,
             forge_retarget_mr,
+            forge_watch,
             rebase_onto,
             guess_base,
             predict_merge,

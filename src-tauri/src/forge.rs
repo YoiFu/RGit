@@ -245,9 +245,10 @@ pub struct ReviewerCheck {
 pub const TOKEN_INVALID: &str = "TOKEN_INVALID:";
 pub const MISSING_SCOPE: &str = "MISSING_SCOPE:";
 
-struct Api {
-    gitlab: bool,
-    host: String,
+#[derive(Clone)]
+pub(crate) struct Api {
+    pub(crate) gitlab: bool,
+    pub(crate) host: String,
     base: String,
     token: String,
     client: reqwest::Client,
@@ -261,7 +262,7 @@ fn ensure_crypto() {
     }
 }
 
-fn enc(s: &str) -> String {
+pub(crate) fn enc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
@@ -270,7 +271,7 @@ fn enc(s: &str) -> String {
         .collect()
 }
 
-fn str_of(v: &Value, k: &str) -> Option<String> {
+pub(crate) fn str_of(v: &Value, k: &str) -> Option<String> {
     v.get(k).and_then(|x| x.as_str()).map(String::from)
 }
 
@@ -292,7 +293,7 @@ fn user_of(v: &Value, gitlab: bool) -> ForgeUser {
 }
 
 impl Api {
-    fn new(t: &ForgeTarget, token: Option<String>) -> Result<Self, String> {
+    pub(crate) fn new(t: &ForgeTarget, token: Option<String>) -> Result<Self, String> {
         let token = match token {
             Some(t) => t,
             None => token_get(&t.host).ok_or_else(|| format!("{TOKEN_INVALID} No token saved for {}", t.host))?,
@@ -369,7 +370,7 @@ impl Api {
         }
     }
 
-    async fn get(&self, path: &str, query: &[(&str, String)]) -> Result<(HeaderMap, Value), String> {
+    pub(crate) async fn get(&self, path: &str, query: &[(&str, String)]) -> Result<(HeaderMap, Value), String> {
         let (status, headers, body) = self.send(self.req(Method::GET, path).query(query)).await?;
         if status.is_success() {
             Ok((headers, body))

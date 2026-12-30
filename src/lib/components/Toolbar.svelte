@@ -9,6 +9,8 @@
   import { tour } from '$lib/tour.svelte';
   import { updater } from '$lib/update.svelte';
   import { forge } from '$lib/forge.svelte';
+  import { mrWatch } from '$lib/mrwatch.svelte';
+  import MrPanel from './MrPanel.svelte';
   import type { PullMode } from '$lib/api';
 
   let st = $derived(app.status);
@@ -195,6 +197,30 @@
     </div>
   {/if}
 
+  {#if mrWatch.visible}
+    <div class="slot watch">
+      <button
+        class="tb"
+        class:open={app.popover === 'mrs'}
+        aria-label={t('mrw.title')}
+        data-tip={mrWatch.hasNews ? t('mrw.tipNews') : t('mrw.title')}
+        onclick={() => (app.popover = app.popover === 'mrs' ? null : 'mrs')}>
+        <span class="ico">
+          <Icon name="pr" />
+          {#if mrWatch.hasNews || mrWatch.failed}<span class="ndot" class:grey={mrWatch.failed && !mrWatch.hasNews}></span>{/if}
+        </span>
+        <span class="text">
+          <small class="ellipsis">{mrWatch.failed ? t('mrw.failedShort') : t('mrw.title')}</small>
+          <strong class="ellipsis">
+            {t('mrw.inReview', { n: mrWatch.inReview })}{#if mrWatch.forYou} · {t('mrw.forYou', { n: mrWatch.forYou })}{/if}
+          </strong>
+        </span>
+        <span class="num">{mrWatch.inReview}</span>
+      </button>
+      {#if app.popover === 'mrs'}<MrPanel />{/if}
+    </div>
+  {/if}
+
   <div class="spacer"></div>
 
   <div class="tools">
@@ -276,6 +302,31 @@
   .slot.mr {
     width: 230px;
   }
+  .slot.watch {
+    width: 230px;
+  }
+  .ico {
+    position: relative;
+    display: inline-flex;
+  }
+  .ndot {
+    position: absolute;
+    top: -3px;
+    right: -4px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+  .ndot.grey {
+    background: var(--muted);
+  }
+  .num {
+    display: none;
+    font-size: 12px;
+    font-weight: 600;
+  }
   .caret {
     width: 28px;
     flex: none;
@@ -304,8 +355,15 @@
     .slot.mr {
       width: auto;
     }
-    .slot.mr .text {
+    .slot.mr .text,
+    .slot.watch .text {
       display: none;
+    }
+    .slot.watch {
+      width: auto;
+    }
+    .slot.watch .num {
+      display: inline;
     }
   }
   .tb {

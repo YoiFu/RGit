@@ -345,6 +345,8 @@ export const api = {
     invoke<void>('rebase_onto', { path, onto, from, autostash }),
   mrText: (path: string, base: string | null) => invoke<MrText | null>('mr_text', { path, base }),
   guessBase: (path: string, remote: string, exclude: string[]) => invoke<string | null>('guess_base', { path, remote, exclude }),
+  forgeWatch: (target: ForgeTarget, since: string | null) =>
+    invoke<{ me: string; items: import('./mrwatch.svelte').WatchedMr[] }>('forge_watch', { target, since }),
   forgeRetargetMr: (target: ForgeTarget, number: number, branch: string) =>
     invoke<MrInfo>('forge_retarget_mr', { target, number, branch }),
   branches: (path: string) => invoke<BranchInfo[]>('branches', { path }),

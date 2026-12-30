@@ -20,6 +20,7 @@
   import MergeDialog from '$lib/components/MergeDialog.svelte';
   import EditCommitsDialog from '$lib/components/EditCommitsDialog.svelte';
   import { forge } from '$lib/forge.svelte';
+  import { mrWatch } from '$lib/mrwatch.svelte';
   import ContextMenu from '$lib/components/ContextMenu.svelte';
   import Toasts from '$lib/components/Toasts.svelte';
   import Prompts from '$lib/components/Prompts.svelte';
@@ -122,7 +123,10 @@
   let dragging = $state<string[] | null>(null);
 
   onMount(() => {
-    app.init().then(() => updater.init());
+    app.init().then(() => {
+      updater.init();
+      mrWatch.start();
+    });
 
     const unDrop = getCurrentWebview().onDragDropEvent((e) => {
       const p = e.payload;
@@ -157,6 +161,7 @@
     }, 30_000);
 
     return () => {
+      mrWatch.stop();
       media.removeEventListener('change', onScheme);
       window.removeEventListener('focus', onFocus);
       clearInterval(poll);
