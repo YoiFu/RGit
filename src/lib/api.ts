@@ -321,6 +321,7 @@ export const api = {
   unstagePaths: (path: string, paths: string[]) => invoke<void>('unstage_paths', { path, paths }),
   discardWorktree: (path: string, files: FileRef[]) => invoke<void>('discard_worktree', { path, files }),
   discard: (path: string, files: FileRef[]) => invoke<void>('discard', { path, files }),
+  headMessage: (path: string) => invoke<string>('head_message', { path }),
   undoCommit: (path: string) => invoke<string>('undo_commit', { path }),
   reset: (path: string, target: string, mode: 'soft' | 'mixed' | 'hard' | 'keep') =>
     invoke<void>('reset', { path, target, mode }),

@@ -260,6 +260,12 @@ export function samePath(a: string, b: string): boolean {
 
 let toastId = 0;
 
+/** Splits a commit message into its first line and the rest. */
+function splitMessage(msg: string) {
+  const [summary, ...rest] = msg.trim().split('\n');
+  return { summary: summary.trim(), description: rest.join('\n').trim() };
+}
+
 class AppState {
   ready = $state(false);
   /** Set when the saved config could not be read; saving is disabled so it is not overwritten. */
@@ -294,6 +300,8 @@ class AppState {
   lastCommit: { summary: string; time: number } | null = $state(null);
 
   draft = $state({ summary: '', description: '', amend: false });
+  /** What was typed before "amend" replaced it with the last commit's message. */
+  beforeAmend = { summary: '', description: '' };
 
   toasts: Toast[] = $state([]);
   menu: { x: number; y: number; items: MenuItem[] } | null = $state(null);
@@ -500,6 +508,8 @@ class AppState {
     if (JSON.stringify(st) !== JSON.stringify(prev)) this.status = st;
     // HEAD moved outside RGit (terminal commit, checkout…): history and refs are stale.
     if (prev && (prev.headId !== st.headId || prev.branch !== st.branch)) {
+      // The message on screen belongs to the old HEAD; never amend another commit with it.
+      if (this.draft.amend) this.setAmend(false);
       this.historyVersion++;
       this.refreshRefs().catch(() => {});
     }
@@ -722,6 +732,26 @@ class AppState {
 
   // ---------- changes ----------
 
+  /** Turning amend on shows the last commit's message; turning it off brings back what was typed. */
+  async setAmend(on: boolean) {
+    const path = this.path;
+    if (!path || on === this.draft.amend) return;
+    if (!on) {
+      this.draft = { ...this.beforeAmend, amend: false };
+      return;
+    }
+    this.beforeAmend = { summary: this.draft.summary, description: this.draft.description };
+    // Empty until the message arrives, so the old text can't be committed as an amend.
+    this.draft = { summary: '', description: '', amend: true };
+    const draft = this.draft;
+    try {
+      const msg = await api.headMessage(path);
+      if (this.draft === draft) this.draft = { ...splitMessage(msg), amend: true };
+    } catch (e) {
+      if (this.draft === draft) this.setAmend(false);
+      this.error(e);
+    }
+  }
   async commit() {
     const path = this.path;
     const st = this.status;
@@ -731,7 +761,7 @@ class AppState {
     const ok = await this.run('commit', () => api.commit(path, message, amend));
     if (ok) {
       this.lastCommit = { summary: summary.trim(), time: Date.now() / 1000 };
-      this.draft = { summary: '', description: '', amend: false };
+      this.draft = { ...(amend ? this.beforeAmend : { summary: '', description: '' }), amend: false };
       this.selectedFile = null;
     }
     await this.refreshAll();
@@ -748,8 +778,7 @@ class AppState {
       msg = await api.undoCommit(path);
     });
     if (ok) {
-      const [summary, ...rest] = msg.split('\n');
-      this.draft = { summary: summary.trim(), description: rest.join('\n').trim(), amend: false };
+      this.draft = { ...splitMessage(msg), amend: false };
       this.lastCommit = null;
     }
     await this.refreshAll();

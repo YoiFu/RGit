@@ -46,7 +46,7 @@
     <textarea placeholder={t('commit.description')} bind:value={app.draft.description} rows="3"></textarea>
     <div class="row opts">
       <label class="row grow">
-        <input type="checkbox" bind:checked={app.draft.amend} disabled={!canUndo} />
+        <input type="checkbox" bind:checked={() => app.draft.amend, (v) => app.setAmend(v)} disabled={!canUndo} />
         <span>{t('commit.amend')}</span>
       </label>
       {#if !app.lastCommit && canUndo}

@@ -83,7 +83,8 @@ class Updater {
 
   /** Saves the commit message being written, then hands over to the installer, which closes RGit. */
   async installNow() {
-    const { summary, description } = app.draft;
+    // The draft comes back with amend off, so keep the user's own text, not the last commit's message.
+    const { summary, description } = app.draft.amend ? app.beforeAmend : app.draft;
     app.config.pendingDraft = app.path && (summary.trim() || description.trim()) ? { path: app.path, summary, description } : null;
     try {
       await invoke('config_save', { value: $state.snapshot(app.config) });
