@@ -216,6 +216,11 @@ async fn discard(path: String, files: Vec<ops::FileRef>) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn head_message(path: String) -> Result<String, String> {
+    blocking(move || repo::head_commit(&path).map(|(msg, _)| msg)).await
+}
+
+#[tauri::command]
 async fn undo_commit(path: String) -> Result<String, String> {
     blocking(move || ops::undo_commit(&path)).await
 }
@@ -599,6 +604,7 @@ pub fn run() {
             unstage_paths,
             discard_worktree,
             discard,
+            head_message,
             undo_commit,
             reset,
             stage_paths,
